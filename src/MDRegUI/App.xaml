@@ -1,0 +1,17 @@
+<Application x:Class="MDRegUI.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:MDRegUI.View"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <!-- 日夜主题由 ThemeManager 在运行时注入（Dark/Light 互斥替换） -->
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/Dark.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <local:InverseBoolConverter x:Key="InverseBoolConverter" />
+            <local:BoolToVisConverter x:Key="BoolToVisConverter" />
+            <local:LevelToBrushConverter x:Key="LevelToBrushConverter" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

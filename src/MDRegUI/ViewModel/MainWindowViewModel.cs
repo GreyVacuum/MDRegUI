@@ -1,0 +1,287 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Windows.Input;
+using MDRegUI.Backup;
+using MDRegUI.Config;
+using MDRegUI.Localization;
+using MDRegUI.Mvvm;
+using MDRegUI.ViewModel.Tasks;
+
+namespace MDRegUI.ViewModel
+{
+    /// <summary>
+    /// 主窗口 ViewModel：任务清单、执行编排（并行 TaskManager）、日志收集与导出、
+    /// 自动落盘、备份摘要。对话框交互由 View 发起，通过本类提供的方法完成。
+    /// </summary>
+    public class MainWindowViewModel : Mvvm.ObservableObject
+    {
+        private readonly string basePath;
+        private readonly string gameDir;
+        private TaskManager mainTaskManager;
+        private BackupStore currentBackup;
+        private int lastBackupCount;
+        private string lastBackupBatchName;
+        private readonly List<string> autoSavedLogs = new List<string>();
+
+        public ObservableCollection<TaskCheckItem> Tasks { get; private set; }
+        public ObservableCollection<MessageItemViewModel> Messages { get; private set; }
+        public ReadOnlyObservableCollection<MessageItemViewModel> MessagesView { get; private set; }
+
+        public MainWindowViewModel(string basePath, string gameDir)
+        {
+            this.basePath = basePath;
+            this.gameDir = gameDir;
+
+            this.Tasks = new ObservableCollection<TaskCheckItem>();
+            this.Messages = new ObservableCollection<MessageItemViewModel>();
+            this.MessagesView = new ReadOnlyObservableCollection<MessageItemViewModel>(this.Messages);
+
+            foreach (var def in TaskCatalog.All)
+            {
+                bool check = UiState.Current.HasTaskChecks
+                    ? (UiState.Current.TaskChecks.ContainsKey(def.Id) ? UiState.Current.TaskChecks[def.Id] : AppConfig.Current.GetTaskDefault(def.Id))
+                    : AppConfig.Current.GetTaskDefault(def.Id);
+                this.Tasks.Add(new TaskCheckItem { Definition = def, IsChecked = check });
+            }
+
+            this.RunCommand = new RelayCommand(this.Run, () => !this.IsRunning);
+            this.SaveLogCommand = new RelayCommand(this.SaveLog, () => !this.IsRunning && this.Messages.Count > 0);
+            this.GitHubCommand = new RelayCommand(this.OpenGitHub);
+            this.ThemeCommand = new RelayCommand(this.ToggleTheme);
+        }
+
+        // ---- 绑定属性 ----
+        private bool isRunning;
+        public bool IsRunning
+        {
+            get { return this.isRunning; }
+            private set { this.SetProperty(ref this.isRunning, value, "IsRunning"); OnPropertyChanged("RunButtonText"); OnPropertyChanged("WindowHeader"); }
+        }
+
+        public string RunButtonText
+        {
+            get { return this.IsRunning ? Strings.F("BtnRunRunning", this.mainTaskManager == null ? 0 : this.mainTaskManager.WaitCount) : Strings.T("BtnRun"); }
+        }
+
+        public string AppName { get { return Strings.T("AppDisplayName"); } }
+        public string AppTitle { get { return Strings.T("AppNameFull"); } }
+        public string AppSubtitle { get { return Strings.T("AppSubtitle"); } }
+        public string AuthorDisplay { get { return Strings.T("AuthorDisplay"); } }
+        public string WindowHeader { get { return this.IsRunning ? Strings.F("BtnRunRunning", this.mainTaskManager == null ? 0 : this.mainTaskManager.WaitCount) : ""; } }
+
+        public bool ShowSourceProject { get { return AppConfig.Current.ShowSourceProject; } }
+        public bool ShowAuthor { get { return AppConfig.Current.ShowAuthor; } }
+        public bool ShowGitHubLink { get { return AppConfig.Current.ShowGitHubLink; } }
+
+        private string backupSummary;
+        public string BackupSummary
+        {
+            get { return this.backupSummary; }
+            private set { this.SetProperty(ref this.backupSummary, value, "BackupSummary"); OnPropertyChanged("HasBackupSummary"); }
+        }
+        public bool HasBackupSummary { get { return !string.IsNullOrEmpty(this.backupSummary); } }
+
+        public string RepoUri { get { return "https://github.com/SadPencil/Mo3RegUI"; } }
+
+        public ICommand RunCommand { get; private set; }
+        public ICommand SaveLogCommand { get; private set; }
+        public ICommand GitHubCommand { get; private set; }
+        public ICommand ThemeCommand { get; private set; }
+
+        public void RefreshLanguage()
+        {
+            OnPropertyChanged("AppTitle");
+            OnPropertyChanged("AppSubtitle");
+            OnPropertyChanged("AuthorDisplay");
+            OnPropertyChanged("RunButtonText");
+            OnPropertyChanged("BackupSummary");
+            foreach (var t in this.Tasks) { t.RefreshDisplay(); }
+            foreach (var m in this.Messages) { m.RefreshDisplay(); }
+        }
+
+        // ---- 配置校验警告（P1）----
+        public void ReportConfigWarnings()
+        {
+            if (AppConfig.Current.Warnings.Count == 0) { return; }
+            this.Messages.Add(new MessageItemViewModel(Strings.F("ConfigWarnHeader", AppConfig.Current.Warnings.Count), MessageLevel.Warning, ""));
+            foreach (string w in AppConfig.Current.Warnings)
+            {
+                this.Messages.Add(new MessageItemViewModel(Strings.F("ConfigWarnHeader", AppConfig.Current.Warnings.Count), MessageLevel.Warning, Strings.F("CfgWarnItem", w)));
+            }
+        }
+
+        // ---- 执行 ----
+        /// <summary>勾选的任务里将修改电脑的项目（确认弹窗数据源）。</summary>
+        public List<TaskCheckItem> GetModifyingChecked()
+        {
+            return this.Tasks.Where(t => t.IsChecked && t.Modifies).ToList();
+        }
+
+        public int GetCheckedCount()
+        {
+            return this.Tasks.Count(t => t.IsChecked);
+        }
+
+        public void Run()
+        {
+            var selected = this.Tasks.Where(t => t.IsChecked)
+                .Select(t => new TaskInstance { Task = t.Definition.Create() })
+                .ToList();
+            if (selected.Count == 0) { return; }
+
+            this.IsRunning = true;
+            this.lastBackupCount = 0;
+
+            this.currentBackup = BackupStore.StartNew(this.basePath);
+
+            var ctx = new TaskContext { GameDir = this.gameDir, Backup = this.currentBackup };
+
+            this.mainTaskManager = new TaskManager(selected);
+            this.mainTaskManager.ReportMessage += (object s, TaskMessageEventArgs e) =>
+            {
+                var task = s as ITask;
+                string category = task == null ? "" : Strings.T(task.DescriptionKey);
+                this.Messages.Add(new MessageItemViewModel(category, e.Level, e.Text));
+            };
+            this.mainTaskManager.TaskCompleted += (object s, TaskCompletedEventArgs e) =>
+            {
+                OnPropertyChanged("RunButtonText");
+                OnPropertyChanged("WindowHeader");
+                if (this.mainTaskManager.WaitCount == 0)
+                {
+                    this.CompleteRun();
+                }
+            };
+
+            this.mainTaskManager.RunAsync(ctx);
+        }
+
+        private void CompleteRun()
+        {
+            this.IsRunning = false;
+
+            // 备份清单落盘 + 保留策略
+            if (this.currentBackup != null)
+            {
+                this.currentBackup.SaveManifest();
+                this.lastBackupCount = this.currentBackup.Count;
+                this.lastBackupBatchName = this.currentBackup.BatchName;
+                RestoreService.ApplyRetention(this.basePath, AppConfig.Current.RetentionRuns);
+                this.BackupSummary = this.lastBackupCount > 0
+                    ? Strings.F("BackupSummary", this.lastBackupCount, this.lastBackupBatchName)
+                    : "";
+            }
+
+            // 记忆勾选状态
+            UiState.Current.TaskChecks.Clear();
+            foreach (var t in this.Tasks) { UiState.Current.TaskChecks[t.Id] = t.IsChecked; }
+            UiState.Current.Save();
+
+            // 日志自动落盘（P3）
+            this.AutoSaveLog();
+
+            this.Messages.Add(new MessageItemViewModel(Strings.T("CompleteTitle"), MessageLevel.Info,
+                Strings.F("CompleteMsg", this.GetCheckedCount())));
+        }
+
+        // ---- 日志导出 ----
+        public void SaveLog()
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog();
+            dialog.FileName = "MDRegUI-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
+            dialog.Filter = "Markdown (*.md)|*.md";
+            if (dialog.ShowDialog() == true)
+            {
+                File.WriteAllText(dialog.FileName, this.BuildLogMarkdown(), new UTF8Encoding(false));
+                this.Messages.Add(new MessageItemViewModel(Strings.T("LogSavedTitle"), MessageLevel.Info, dialog.FileName));
+            }
+        }
+
+        private void AutoSaveLog()
+        {
+            try
+            {
+                string logsDir = Path.Combine(this.basePath, "Logs");
+                Directory.CreateDirectory(logsDir);
+                string name = "MDRegUI-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
+                File.WriteAllText(Path.Combine(logsDir, name), this.BuildLogMarkdown(), new UTF8Encoding(false));
+                this.autoSavedLogs.Add(name);
+                this.Messages.Add(new MessageItemViewModel(Strings.T("LogHeader"), MessageLevel.Info,
+                    Strings.F("LogAutoSaved", name)));
+            }
+            catch (Exception)
+            {
+                // 自动落盘失败不影响主流程
+            }
+        }
+
+        public string BuildLogMarkdown()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("# " + Strings.T("AppTitle"));
+            sb.AppendLine();
+            sb.AppendLine("- " + this.AuthorDisplay);
+            sb.AppendLine("- " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            sb.AppendLine("- GameDir: `" + this.gameDir + "`");
+            sb.AppendLine();
+
+            string current = null;
+            foreach (var m in this.Messages)
+            {
+                if (m.Category != current)
+                {
+                    current = m.Category;
+                    sb.AppendLine("## " + current);
+                    sb.AppendLine();
+                }
+                string icon;
+                switch (m.Level)
+                {
+                    case MessageLevel.Warning: icon = "⚠"; break;
+                    case MessageLevel.Error: icon = "✖"; break;
+                    case MessageLevel.Critical: icon = "💥"; break;
+                    default: icon = "✔"; break;
+                }
+                if (m.Text.Length > 0) { sb.AppendLine("- " + icon + " " + m.Text); }
+                else { sb.AppendLine(); }
+            }
+            return sb.ToString();
+        }
+
+        // ---- 主题 / 语言 ----
+        private void ToggleTheme()
+        {
+            UiState.Current.Theme = ThemeManager.Toggle();
+            UiState.Current.Save();
+        }
+
+        public void ChangeLanguage(string lang)
+        {
+            if (lang == "auto") { Strings.SetLanguageAuto("auto"); }
+            else { Strings.SetLanguage(lang); }
+            UiState.Current.Language = lang;
+            UiState.Current.Save();
+            this.RefreshLanguage();
+        }
+
+        private void OpenGitHub()
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(this.RepoUri);
+            }
+            catch (Exception) { }
+        }
+
+        public void ApplyRetentionOnStartup()
+        {
+            RestoreService.ApplyRetention(this.basePath, AppConfig.Current.RetentionRuns);
+        }
+    }
+}

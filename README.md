@@ -1,0 +1,58 @@
+# MDRegUI — MD 注册机
+
+> Red Alert 2 / Yuri's Revenge mod 注册与环境修复工具。
+> A registration & environment repair tool for Red Alert 2 / Yuri's Revenge mods.
+>
+> **基于 (based on)** [SadPencil/Mo3RegUI](https://github.com/SadPencil/Mo3RegUI) · GNU GPLv3
+> **作者 / Authors**: SadPencil (upstream) / **GreyVacuum** (this fork)
+
+---
+
+## 简介
+
+MDRegUI 面向 RA2/YR mod 整合包与玩家，一键完成游戏注册表写入、系统环境修复与
+游戏配置初始化。相比上游 Mo3RegUI，本项目的核心升级：
+
+| 能力 | 说明 |
+|---|---|
+| ✅ **任务可选** | 22 个任务在界面上自由勾选；默认值由 `MDRegUI.cfg [Tasks]` 控制 |
+| ✅ **自动备份 + 可选择还原** | 修改类任务执行前自动快照原始状态；还原对话框按批次分组、逐项勾选、仅差异项默认勾选、还原本身可撤销 |
+| ✅ **零源码适配** | mod 作者只改 `MDRegUI.cfg`（exe 名、客户端 INI 名、任务默认值、行为参数），不改代码 |
+| ✅ **配置校验** | 未识别的 cfg 键在日志中告警，绝不静默忽略 |
+| ✅ **三语界面** | 简体中文 / 繁體中文 / English，界面语言 = 日志语言 |
+| ✅ **日夜主题** | 🌙/☀️ 一键切换，记忆选择 |
+| ✅ **静默模式** | `/silent` 命令行参数，供整合包脚本调用（cfg 默认值 + 自动备份 + 日志自动落盘） |
+| ✅ **日志自动落盘** | 每次执行完成自动保存到 `Logs\` |
+
+## 使用方法
+
+1. 将 `MDRegUI.exe`（含 `MDRegUI.cfg`）放入 **游戏目录**（与 `gamemd.exe` 同目录）。
+2. 双击运行，勾选需要的任务，点击 **▶ 开始执行**。
+3. 修改类任务执行前会自动备份到 `Backup\`；点击 **↺ 还原备份** 可按批次逐项还原。
+4. 整合包脚本：`MDRegUI.exe /silent`。
+
+## 构建
+
+- Visual Studio 2019/2022 打开 `MDRegUI.sln`，目标 **.NET Framework 4.0 / AnyCPU**。
+- **零 NuGet 依赖**（本地化字符串表与 INI 解析器均为内嵌实现），克隆即可编译。
+
+## 配置
+
+详见 [Docs/MDRegUI-Cfg-Reference.md](Docs/MDRegUI-Cfg-Reference.md)（含全键参考与
+生效性表）。核心要点：
+
+- `MDRegUI.cfg` — 作者手写，mod 适配的唯一入口；未知键会告警。
+- `MDRegUI.ini` — 程序自动维护（勾选记忆 / 主题），可随时删除。
+
+## 许可证 / License
+
+- 本项目为 **GPLv3** 衍生作品：修改披露见
+  [Docs/Changes-vs-Mo3RegUI.md](Docs/Changes-vs-Mo3RegUI.md)，
+  许可证原文见 [LICENSE](LICENSE)。
+- 图标资源（`Icons/`）沿用自上游 Mo3RegUI（同为 GPLv3 作品）。
+- 分发时必须随附 LICENSE 与修改披露文档——即使通过 cfg 隐藏了界面署名元素。
+
+## 致谢
+
+- [SadPencil/Mo3RegUI](https://github.com/SadPencil/Mo3RegUI) — 上游项目
+- CnCNet / Ares / Phobos 社区 — 各类环境修复判定的来源

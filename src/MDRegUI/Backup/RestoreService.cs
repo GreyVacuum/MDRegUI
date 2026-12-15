@@ -1,0 +1,306 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Microsoft.Win32;
+using MDRegUI.Infrastructure;
+
+namespace MDRegUI.Backup
+{
+    public sealed class RestoreItem
+    {
+        public string BatchName;      // 所属批次
+        public string BatchDir;
+        public BackupKind Kind;       // 类型
+        public string TaskId;         // 来源任务
+        public string Target;         // 注册表路径 / 文件路径 / 规则名
+        public string ValueName;      // 注册表值名
+        public string KindText;       // 注册表值类型
+        public string Original;       // 原值（NOT_PRESENT 表示原本不存在）
+        public string FileRef;        // 文件备份引用
+        public string Description;    // 人话描述
+        public bool IsIdentical;      // 当前状态与备份一致（无需还原）
+        public string CurrentSummary; // 当前值摘要（悬停/第二行展示）
+    }
+
+    /// <summary>
+    /// 可选择还原服务：读取全部批次 → 构建逐项列表 → 勾选还原。
+    /// 还原前对每项再次快照到 Backup\&lt;批次&gt;\undo-&lt;时间&gt;\，保证还原操作可撤销。
+    /// </summary>
+    public static class RestoreService
+    {
+        public static List<string> ListBatches(string basePath)
+        {
+            string dir = Path.Combine(basePath, "Backup");
+            if (!Directory.Exists(dir)) { return new List<string>(); }
+            return Directory.GetDirectories(dir, "????????-??????")
+                .OrderBy(d => d, StringComparer.Ordinal).ToList();
+        }
+
+        public static void ApplyRetention(string basePath, int retentionRuns)
+        {
+            if (retentionRuns <= 0) { return; }
+            var batches = ListBatches(basePath);
+            int removeCount = batches.Count - retentionRuns;
+            for (int i = 0; i < removeCount; i++)
+            {
+                try { Directory.Delete(batches[i], true); } catch (Exception) { }
+            }
+        }
+
+        public static List<RestoreItem> LoadItems(string basePath)
+        {
+            var items = new List<RestoreItem>();
+            foreach (string batch in ListBatches(basePath))
+            {
+                string manifest = Path.Combine(batch, "manifest.txt");
+                if (!File.Exists(manifest)) { continue; }
+                foreach (string line in File.ReadAllLines(manifest))
+                {
+                    if (line.Length == 0 || line.StartsWith("#")) { continue; }
+                    var item = ParseLine(line, Path.GetFileName(batch), batch);
+                    if (item != null) { item.IsIdentical = CheckIdentical(item); items.Add(item); }
+                }
+            }
+            return items;
+        }
+
+        private static RestoreItem ParseLine(string line, string batchName, string batchDir)
+        {
+            // 注意：Target 中可能含被转义的 |（\|），先按未转义分隔
+            var parts = new List<string>();
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < line.Length; i++)
+            {
+                if (line[i] == '\\' && i + 1 < line.Length && (line[i + 1] == '|' || line[i + 1] == '\\'))
+                {
+                    sb.Append(line[i + 1]); i++;
+                }
+                else if (line[i] == '|')
+                {
+                    parts.Add(sb.ToString()); sb.Clear();
+                }
+                else if (line[i] == '\\' && i + 1 < line.Length && line[i + 1] == 'n')
+                {
+                    sb.Append('\n'); i++;
+                }
+                else { sb.Append(line[i]); }
+            }
+            parts.Add(sb.ToString());
+            if (parts.Count < 8) { return null; }
+
+            var item = new RestoreItem
+            {
+                BatchName = batchName,
+                BatchDir = batchDir,
+                Kind = parts[0] == "Registry" ? BackupKind.RegistryValue
+                     : parts[0] == "File" ? BackupKind.File : BackupKind.FirewallRule,
+                TaskId = parts[1],
+                Target = parts[2],
+                ValueName = parts[3],
+                KindText = parts[4],
+                Original = parts[5],
+                FileRef = parts[6],
+                Description = parts[7],
+            };
+            return item;
+        }
+
+        /// <summary>判定当前状态是否与备份一致（一致的项置灰"无需还原"）。</summary>
+        private static bool CheckIdentical(RestoreItem item)
+        {
+            try
+            {
+                if (item.Kind == BackupKind.RegistryValue)
+                {
+                    string hive = item.Target.Substring(0, item.Target.IndexOf("::", StringComparison.Ordinal));
+                    string keyPath = item.Target.Substring(item.Target.IndexOf("::", StringComparison.Ordinal) + 2);
+                    using (RegistryKey key = OpenReadOnly(hive, keyPath))
+                    {
+                        object current = key == null ? null : key.GetValue(item.ValueName, null);
+                        if (item.Original == "NOT_PRESENT") { return current == null; }
+                        if (current == null) { return false; }
+                        return Encode(current) == DecodeMultiline(item.Original);
+                    }
+                }
+                if (item.Kind == BackupKind.File)
+                {
+                    bool exists = File.Exists(item.Target);
+                    if (item.Original == "NOT_PRESENT") { return !exists; }
+                    if (!exists) { return false; }
+                    string bakPath = Path.Combine(item.BatchDir, item.FileRef.Replace('/', '\\'));
+                    return FilesEqual(item.Target, bakPath);
+                }
+                if (item.Kind == BackupKind.FirewallRule)
+                {
+                    // 与备份时状态一致 = 当前存在性与 Original 记录一致
+                    bool existsNow = FirewallRuleExists(item.Target);
+                    return item.Original == "EXISTS" ? existsNow : !existsNow;
+                }
+            }
+            catch (Exception) { }
+            return false;
+        }
+
+        /// <summary>执行还原：先快照当前状态（可撤销），再逐项回写。</summary>
+        public static int Restore(List<RestoreItem> selected, string basePath)
+        {
+            // 还原前的撤销快照
+            var undoStore = BackupStore.StartNew(basePath);
+            int restored = 0;
+
+            foreach (var item in selected)
+            {
+                try
+                {
+                    if (item.Kind == BackupKind.RegistryValue)
+                    {
+                        string hive = item.Target.Substring(0, item.Target.IndexOf("::", StringComparison.Ordinal));
+                        string keyPath = item.Target.Substring(item.Target.IndexOf("::", StringComparison.Ordinal) + 2);
+                        undoStore.SnapshotRegistryValue("Restore", hive, keyPath, item.ValueName, item.Description);
+
+                        using (RegistryKey key = OpenWritable(hive, keyPath))
+                        {
+                            if (key == null) { continue; }
+                            if (item.Original == "NOT_PRESENT")
+                            {
+                                key.DeleteValue(item.ValueName, false);
+                            }
+                            else
+                            {
+                                SetRegistryValue(key, item.ValueName, DecodeMultiline(item.Original), item.KindText);
+                            }
+                        }
+                        restored++;
+                    }
+                    else if (item.Kind == BackupKind.File)
+                    {
+                        undoStore.SnapshotFile("Restore", item.Target, item.Description);
+                        if (item.Original == "NOT_PRESENT")
+                        {
+                            if (File.Exists(item.Target)) { File.Delete(item.Target); }
+                        }
+                        else
+                        {
+                            string bakPath = Path.Combine(item.BatchDir, item.FileRef.Replace('/', '\\'));
+                            if (File.Exists(bakPath))
+                            {
+                                var info = new FileInfo(item.Target);
+                                if (info.Exists && info.IsReadOnly) { info.IsReadOnly = false; }
+                                File.Copy(bakPath, item.Target, true);
+                            }
+                        }
+                        restored++;
+                    }
+                    else if (item.Kind == BackupKind.FirewallRule)
+                    {
+                        if (item.Original == "EXISTS")
+                        {
+                            // 执行前已存在玩家自己的规则，不动
+                            continue;
+                        }
+                        // 原本不存在 → 还原=删除工具加的规则
+                        ConsoleCommandManager.RunConsoleCommand("cmd.exe",
+                            "/c \"chcp 65001 > NUL && netsh advfirewall firewall delete rule name=\\\"" + item.Target + "\\\"\"",
+                            out _, out _, out _);
+                        restored++;
+                    }
+                }
+                catch (Exception)
+                {
+                    // 单项失败不中断整批
+                }
+            }
+
+            undoStore.SaveManifest();
+            return restored;
+        }
+
+        // ------------------------------------------------------------------
+        private static RegistryKey OpenReadOnly(string hive, string keyPath) { return OpenKey(hive, keyPath, false); }
+        private static RegistryKey OpenWritable(string hive, string keyPath) { return OpenKey(hive, keyPath, true); }
+
+        private static RegistryKey OpenKey(string hive, string keyPath, bool writable)
+        {
+            if (hive == "HKLM32")
+            {
+                return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32)
+                    .CreateSubKey(keyPath);
+            }
+            if (hive == "HKLM")
+            {
+                return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Default)
+                    .CreateSubKey(keyPath);
+            }
+            return Registry.CurrentUser.CreateSubKey(keyPath);
+        }
+
+        private static void SetRegistryValue(RegistryKey key, string name, string text, string kindText)
+        {
+            switch (kindText)
+            {
+                case "DWord":
+                    key.SetValue(name, int.Parse(text, CultureInfo.InvariantCulture), RegistryValueKind.DWord);
+                    break;
+                case "QWord":
+                    key.SetValue(name, long.Parse(text, CultureInfo.InvariantCulture), RegistryValueKind.QWord);
+                    break;
+                case "MultiString":
+                    key.SetValue(name, text.Split('\n'), RegistryValueKind.MultiString);
+                    break;
+                case "Binary":
+                    key.SetValue(name, Convert.FromBase64String(text), RegistryValueKind.Binary);
+                    break;
+                default:
+                    key.SetValue(name, text, RegistryValueKind.String);
+                    break;
+            }
+        }
+
+        private static string Encode(object value)
+        {
+            if (value is int || value is long) { return Convert.ToInt64(value).ToString(CultureInfo.InvariantCulture); }
+            if (value is string[]) { return string.Join("\n", (string[])value); }
+            if (value is byte[]) { return Convert.ToBase64String((byte[])value); }
+            return value == null ? "" : value.ToString();
+        }
+
+        private static string DecodeMultiline(string s) { return s; }
+
+        private static bool FirewallRuleExists(string ruleName)
+        {
+            int exitCode; string stdOut, stdErr;
+            ConsoleCommandManager.RunConsoleCommand("cmd.exe",
+                "/c \"chcp 65001 > NUL && netsh advfirewall firewall show rule name=\\\"" + ruleName + "\\\"\"",
+                out exitCode, out stdOut, out stdErr);
+            return exitCode == 0 && stdOut.IndexOf("No rules match", StringComparison.OrdinalIgnoreCase) < 0;
+        }
+
+        private static bool FilesEqual(string a, string b)
+        {
+            if (!File.Exists(a) || !File.Exists(b)) { return false; }
+            var fa = new FileInfo(a);
+            var fb = new FileInfo(b);
+            if (fa.Length != fb.Length) { return false; }
+            using (var sa = fa.OpenRead())
+            using (var sb = fb.OpenRead())
+            {
+                const int bufSize = 8192;
+                var bufA = new byte[bufSize];
+                var bufB = new byte[bufSize];
+                while (true)
+                {
+                    int nA = sa.Read(bufA, 0, bufSize);
+                    int nB = sb.Read(bufB, 0, bufSize);
+                    if (nA != nB) { return false; }
+                    if (nA == 0) { return true; }
+                    for (int i = 0; i < nA; i++)
+                    {
+                        if (bufA[i] != bufB[i]) { return false; }
+                    }
+                }
+            }
+        }
+    }
+}
