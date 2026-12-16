@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="MDRegUI"
-        Width="900" Height="640"
-        MinWidth="760" MinHeight="520"
+        Width="960" Height="640"
+        MinWidth="860" MinHeight="520"
         WindowStartupLocation="CenterScreen"
         Icon="pack://application:,,,/MDRegUI;component/Icons/icon.ico"
         Background="{DynamicResource BrWindowBg}">
@@ -196,6 +196,9 @@
                     <Button x:Name="BtnDiag" Width="130" Height="32" Margin="0,0,10,0"
                             Style="{DynamicResource ThemedButton}"
                             Command="{Binding ExportDiagCommand}" />
+                    <Button x:Name="BtnCleanup" Width="110" Height="32" Margin="0,0,10,0"
+                            Style="{DynamicResource ThemedButton}"
+                            Click="BtnCleanup_Click" />
                     <Button x:Name="BtnGitHub" Width="130" Height="32"
                             Style="{DynamicResource ThemedButton}"
                             Command="{Binding GitHubCommand}">
@@ -206,9 +209,17 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
-                <TextBlock x:Name="LblHint" Grid.Row="1" Margin="2,8,2,0"
-                           FontSize="10" Foreground="{DynamicResource BrTextSecondary}"
-                           TextWrapping="Wrap" HorizontalAlignment="Center" />
+                <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center"
+                            Margin="2,8,2,0">
+                    <CheckBox x:Name="ChkAutoSaveLog" VerticalAlignment="Center"
+                              IsChecked="{Binding AutoSaveLog, Mode=TwoWay}">
+                        <TextBlock x:Name="LblAutoSaveLog" FontSize="10"
+                                   Foreground="{DynamicResource BrTextSecondary}" />
+                    </CheckBox>
+                    <TextBlock x:Name="LblHint" Margin="16,2,0,0" FontSize="10"
+                               Foreground="{DynamicResource BrTextSecondary}"
+                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                </StackPanel>
             </Grid>
         </Border>
     </Grid>

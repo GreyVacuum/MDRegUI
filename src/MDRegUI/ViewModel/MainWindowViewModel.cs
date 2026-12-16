@@ -93,6 +93,18 @@ namespace MDRegUI.ViewModel
         public bool ShowAuthor { get { return AppConfig.Current.ShowAuthor; } }
         public bool ShowGitHubLink { get { return AppConfig.Current.ShowGitHubLink; } }
 
+        /// <summary>执行后自动保存日志开关：玩家手动选择(UiState)优先，否则用 cfg 默认值。</summary>
+        public bool AutoSaveLog
+        {
+            get { return UiState.Current.AutoSaveLog.HasValue ? UiState.Current.AutoSaveLog.Value : AppConfig.Current.AutoSaveLog; }
+            set
+            {
+                UiState.Current.AutoSaveLog = value;
+                UiState.Current.Save();
+                this.OnPropertyChanged("AutoSaveLog");
+            }
+        }
+
         private string backupSummary;
         public string BackupSummary
         {
@@ -360,9 +372,12 @@ namespace MDRegUI.ViewModel
 
         private void AutoSaveLog()
         {
+            // 玩家关闭了"执行后自动保存日志"：不落盘、也不写"已保存"日志。
+            // 手动"保存日志"按钮(SaveLog)不受影响，仍可随时导出。
+            if (!this.AutoSaveLog) { return; }
             try
             {
-                string logsDir = Path.Combine(this.basePath, "Logs");
+                string logsDir = AppConfig.Current.ResolveLogDir(this.basePath);
                 Directory.CreateDirectory(logsDir);
                 string name = "MDRegUI-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
                 File.WriteAllText(Path.Combine(logsDir, name), this.BuildLogMarkdown(), new UTF8Encoding(false));

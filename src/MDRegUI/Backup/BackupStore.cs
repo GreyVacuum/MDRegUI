@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Microsoft.Win32;
+using MDRegUI.Config;
 using MDRegUI.Infrastructure;
 using MDRegUI.Localization;
 
@@ -28,7 +29,7 @@ namespace MDRegUI.Backup
             string name = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
             var store = new BackupStore();
             store.BatchName = name;
-            store.BatchDir = Path.Combine(basePath, "Backup", name);
+            store.BatchDir = Path.Combine(AppConfig.Current.ResolveBackupRoot(basePath), name);
             Directory.CreateDirectory(store.BatchDir);
             store.manifestLines.Add("# MDRegUI backup batch " + name);
             store.manifestLines.Add("# Format: Type|TaskId|Target|ValueName|Kind|Original|FileRef|Description");

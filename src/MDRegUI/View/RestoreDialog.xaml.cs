@@ -96,6 +96,9 @@ namespace MDRegUI.View
                 get { return Strings.F("RestoreBatchHeader", this.Header, this.Items.Count); }
             }
 
+            // 整批没有任何可还原项时，批次头全选框禁用，避免玩家点它却毫无反应的困惑。
+            public bool HasRestorable { get { return this.Items.Any(i => i.CanRestore); } }
+
             public bool AllChecked
             {
                 // P2：只统计"可还原"项。已一致项恒不可选，若计入则 All() 永远 false，
@@ -149,6 +152,7 @@ namespace MDRegUI.View
             {
                 foreach (var i in b.Items) { i.PropertyChanged += (s, e) => { b.OnPropertyChanged("AllChecked"); }; }
             }
+            this.SortBatchesNewestFirst();
             this.LstBatches.ItemsSource = this.batches;
             this.UpdateRestoreCount();
         }
@@ -231,6 +235,7 @@ namespace MDRegUI.View
                     i.PropertyChanged += (s, args) => { b.OnPropertyChanged("AllChecked"); };
                 }
             }
+            this.SortBatchesNewestFirst(); // 重建后重新按最新在前排序，避免顺序跳回旧版
             this.LstBatches.ItemsSource = null;
             this.LstBatches.ItemsSource = this.batches;
             this.UpdateRestoreCount();
@@ -240,7 +245,7 @@ namespace MDRegUI.View
         {
             try
             {
-                string logsDir = System.IO.Path.Combine(this.basePath, "Logs");
+                string logsDir = AppConfig.Current.ResolveLogDir(this.basePath);
                 System.IO.Directory.CreateDirectory(logsDir);
                 string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
                 string path = System.IO.Path.Combine(logsDir, "MDRegUI-RestoreFailed-" + stamp + ".md");
@@ -262,6 +267,16 @@ namespace MDRegUI.View
         {
             int n = this.AllItems().Count(i => i.Selected && i.CanRestore);
             this.BtnRun.Content = Strings.F("RestoreBtnRun", n);
+        }
+
+        /// <summary>
+        /// 界面按批次名(时间戳)降序显示——最近的备份排最前，玩家不必滚到底部。
+        /// 只影响显示顺序；RestoreService.ListBatches 仍按时间正序，因为
+        /// 保留策略 ApplyRetention 依赖它删除最旧批次，两者不可混淆。
+        /// </summary>
+        private void SortBatchesNewestFirst()
+        {
+            this.batches.Sort((x, y) => string.Compare(y.Header, x.Header, StringComparison.Ordinal));
         }
     }
 }

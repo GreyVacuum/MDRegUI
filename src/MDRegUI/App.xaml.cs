@@ -158,7 +158,7 @@ namespace MDRegUI
             if (ex == null) { return; }
             try
             {
-                string logsDir = Path.Combine(AppDomain.CurrentDomain.SetupInformation.ApplicationBase, "Logs");
+                string logsDir = AppConfig.Current.ResolveLogDir(AppDomain.CurrentDomain.SetupInformation.ApplicationBase);
                 Directory.CreateDirectory(logsDir);
                 string name = "MDRegUI-crash-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
                 File.WriteAllText(Path.Combine(logsDir, name),

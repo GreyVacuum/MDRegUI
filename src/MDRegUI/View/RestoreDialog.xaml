@@ -34,6 +34,7 @@
                         <StackPanel>
                             <!-- 批次头：日期时间 + 包含项数 -->
                             <CheckBox IsChecked="{Binding AllChecked, Mode=TwoWay}" Margin="0,4,0,2"
+                                      IsEnabled="{Binding HasRestorable}"
                                       Foreground="{DynamicResource BrAccent}">
                                 <TextBlock Text="{Binding DisplayHeader}" FontWeight="Bold" />
                             </CheckBox>

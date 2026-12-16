@@ -104,8 +104,10 @@ namespace MDRegUI.View
             this.LblLog.Text = Strings.T("LogHeader");
             this.LblLogHint.Text = Strings.T("LogHint");
             this.LblHint.Text = Strings.T("HintHover");
+            this.LblAutoSaveLog.Text = Strings.T("AutoSaveLog");
             this.BtnSaveLog.Content = Strings.T("BtnSaveLog");
             this.BtnDiag.Content = Strings.T("BtnDiag");
+            this.BtnCleanup.Content = Strings.T("BtnCleanup");
             this.BtnRun.Content = this.viewModel.RunButtonText;
             this.BtnRestore.Content = Strings.T("BtnRestore");
             this.LblGitHub.Text = Strings.T("BtnGitHub");
@@ -194,6 +196,13 @@ namespace MDRegUI.View
         {
             if (this.viewModel.IsRunning) { return; }
             RestoreDialog.Show(this, this.basePath);
+        }
+
+        // ---- 清理备份与日志：打开清理对话框（可选择、二次确认） ----
+        private void BtnCleanup_Click(object sender, RoutedEventArgs e)
+        {
+            if (this.viewModel.IsRunning) { return; }
+            CleanupDialog.Show(this, this.basePath);
         }
     }
 }

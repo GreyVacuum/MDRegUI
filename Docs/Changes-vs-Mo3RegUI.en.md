@@ -206,6 +206,19 @@ This round reviewed the tool by walking through real user workflows and running 
 
 Verification: 27 files parse cleanly under C# 7.3; four languages aligned at 186 keys with no placeholder conflicts; 8 checkbox-state assertions and 4 language-switch assertions pass; config/encoding/INI-idempotency scenarios pass (GBK cases were simulated under Chinese-Windows semantics because the Linux container's ANSI code page differs).
 
+## Feature-complete v1.0.7 (2026-12-17)
+
+This round completes configurable paths, the auto-log toggle and the cleanup feature.
+
+- **Configurable paths**: `[Backup]` gains `BackupDir` / `LogDir` (default `Backup` / `Logs`, matching built-in behavior); relative paths are based on the exe directory, absolute paths also work, and empty/invalid values fall back to defaults. Backup batches, crash/run/restore-failure logs all use the resolver instead of hard-coded paths.
+- **Restore-dialog UI**: batches now show newest-first (including after a restore refresh), while retention still deletes oldest-first — the two are independent. A batch header whose items are all already-consistent is disabled, removing the "clicked but nothing happened" confusion.
+- **Auto-save-log toggle**: a new checkbox at the bottom of the main window; cfg `AutoSaveLog=true` provides the default, a manual choice is stored in `MDRegUI.ini` and wins. When off, no auto-save and no "saved" message, without affecting the manual "Save log" button.
+- **Cleanup feature (new button)**: "Clean up" opens a dialog listing backup batches and logs (name/type/size/date); select items to delete, select all/none, "keep recent (3 backups + 10 logs)", live freed-space estimate, and a confirmation before deletion. Core logic lives in `Backup/CleanupService.cs`.
+- **Cleanup safety line**: only scans direct children of the configured directories and only recognizes this tool's naming (`yyyyMMdd-HHmmss` backups, `MDRegUI-*.md` logs); a second path+name check before deletion means files outside the configured directories or unrelated files the player placed there are never touched; per-item fault tolerance.
+- Four dictionaries gain 16 + 1 keys (`Cleanup*` / `BtnCleanup` / `AutoSaveLog`), 203 aligned; version unified to v1.0.7.
+
+Verification: 29 files parse cleanly under C# 7.3; four languages aligned at 203 keys with no placeholder conflicts; all XAML well-formed with event/control/string keys cross-checked; cleanup service 9 assertions (incl. out-of-scope protection), auto-log 6, checkbox 8, language 4 all pass.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

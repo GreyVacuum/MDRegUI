@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using Microsoft.Win32;
+using MDRegUI.Config;
 using MDRegUI.Infrastructure;
 
 namespace MDRegUI.Backup
@@ -34,7 +35,7 @@ namespace MDRegUI.Backup
     {
         public static List<string> ListBatches(string basePath)
         {
-            string dir = Path.Combine(basePath, "Backup");
+            string dir = AppConfig.Current.ResolveBackupRoot(basePath);
             if (!Directory.Exists(dir)) { return new List<string>(); }
             return Directory.GetDirectories(dir, "????????-??????")
                 .OrderBy(d => d, StringComparer.Ordinal).ToList();

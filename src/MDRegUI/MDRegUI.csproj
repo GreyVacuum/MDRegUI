@@ -73,6 +73,7 @@
     <Compile Include="Localization\ThemeManager.cs" />
     <Compile Include="Backup\BackupStore.cs" />
     <Compile Include="Backup\RestoreService.cs" />
+    <Compile Include="Backup\CleanupService.cs" />
     <Compile Include="Mvvm\Core.cs" />
     <Compile Include="ViewModel\MainWindowViewModel.cs" />
     <Compile Include="ViewModel\MessageItemViewModel.cs" />
@@ -107,6 +108,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="View\CleanupDialog.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
   </ItemGroup>
   <ItemGroup>
     <Compile Include="View\MainWindow.xaml.cs">
@@ -119,6 +124,10 @@
     </Compile>
     <Compile Include="View\RestoreDialog.xaml.cs">
       <DependentUpon>RestoreDialog.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="View\CleanupDialog.xaml.cs">
+      <DependentUpon>CleanupDialog.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
   </ItemGroup>

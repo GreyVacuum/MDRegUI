@@ -55,6 +55,12 @@ namespace MDRegUI.Config
 
         // ---- [Backup] ----
         public int RetentionRuns = 0;
+        // 备份批次根目录 / 日志目录。默认与源码内置一致（相对 exe 目录的 Backup / Logs）。
+        // 可填相对路径（基于 exe 目录）或绝对路径；留空/非法时回退默认值。
+        public string BackupDir = "Backup";
+        public string LogDir = "Logs";
+        // 执行任务后是否自动把日志落盘到日志目录。默认 true（保持内置行为）。
+        public bool AutoSaveLog = true;
 
         public static void Load(string basePath)
         {
@@ -141,7 +147,7 @@ namespace MDRegUI.Config
                         "Ra2InstallPathExe", "YrInstallPathExe", "VulnerableAvExes",
                     }
                 },
-                { "Backup", new List<string> { "RetentionRuns" } },
+                { "Backup", new List<string> { "RetentionRuns", "BackupDir", "LogDir", "AutoSaveLog" } },
             };
             return known;
         }
@@ -215,6 +221,10 @@ namespace MDRegUI.Config
                         break;
                     case "backup":
                         if (key.Equals("RetentionRuns", StringComparison.OrdinalIgnoreCase)) { RetentionRuns = ParseInt(v, 0); }
+                        // 路径值用 StripPathComment：只认「空白+分号」行尾注释，保留路径中的 '#'。
+                        else if (key.Equals("BackupDir", StringComparison.OrdinalIgnoreCase)) BackupDir = StripPathComment(value);
+                        else if (key.Equals("LogDir", StringComparison.OrdinalIgnoreCase)) LogDir = StripPathComment(value);
+                        else if (key.Equals("AutoSaveLog", StringComparison.OrdinalIgnoreCase)) AutoSaveLog = ParseBool(v, AutoSaveLog);
                         break;
                 }
             }
@@ -292,6 +302,37 @@ namespace MDRegUI.Config
             bool value;
             if (TaskDefaults.TryGetValue(taskId, out value)) { return value; }
             return true; // 与上游行为一致：默认全开
+        }
+
+        /// <summary>
+        /// 解析备份批次根目录：配置为空/非法时回退 basePath\Backup。
+        /// 相对路径基于 exe 目录(basePath)，绝对路径原样使用。
+        /// </summary>
+        public string ResolveBackupRoot(string basePath)
+        {
+            return ResolveDir(basePath, BackupDir, "Backup");
+        }
+
+        /// <summary>解析日志目录：配置为空/非法时回退 basePath\Logs。</summary>
+        public string ResolveLogDir(string basePath)
+        {
+            return ResolveDir(basePath, LogDir, "Logs");
+        }
+
+        private static string ResolveDir(string basePath, string configured, string fallbackName)
+        {
+            if (string.IsNullOrWhiteSpace(configured)) { return Path.Combine(basePath, fallbackName); }
+            try
+            {
+                string p = configured.Trim();
+                // 拒绝含非法路径字符的配置，避免后续目录操作抛异常。
+                if (p.IndexOfAny(Path.GetInvalidPathChars()) >= 0) { return Path.Combine(basePath, fallbackName); }
+                return Path.IsPathRooted(p) ? Path.GetFullPath(p) : Path.GetFullPath(Path.Combine(basePath, p));
+            }
+            catch (Exception)
+            {
+                return Path.Combine(basePath, fallbackName);
+            }
         }
     }
 }

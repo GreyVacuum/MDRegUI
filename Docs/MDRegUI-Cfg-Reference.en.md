@@ -37,6 +37,9 @@ edits to adapt the tool — **no source code changes required**.
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg InstallPath targets | None |
 | `VulnerableAvExes` | FalsePositive file list (**comma**-separated, empty items filtered; `;`/`#` are comment markers — do not use as separators; legacy semicolon configs still work) | None |
 | `RetentionRuns` | Restore dialog batch cleanup on startup & after runs | None |
+| `BackupDir` | Backup batch root directory (relative to exe dir or absolute; empty/invalid falls back to `Backup`) | `Backup` |
+| `LogDir` | Log directory (relative to exe dir or absolute; empty/invalid falls back to `Logs`) | `Logs` |
+| `AutoSaveLog` | Whether to auto-save the log to `LogDir` after each run; the bottom-of-window checkbox can toggle this and takes precedence | `true` |
 | Any unknown key | — | **Warned in log** |
 
 ## Full Template
@@ -101,6 +104,9 @@ VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxw
 
 [Backup]
 RetentionRuns=0
+BackupDir=Backup
+LogDir=Logs
+AutoSaveLog=true
 ```
 
 ## Key Notes
@@ -110,6 +116,18 @@ RetentionRuns=0
   cfg defaults.
 - **`RetentionRuns`**: `0` keeps every backup batch forever; `N` keeps only the
   newest N run batches.
+- **`BackupDir` / `LogDir`**: relocate backup batches and logs to another folder
+  (relative paths are based on the exe directory; absolute paths also work).
+  Empty or invalid values fall back to `Backup` / `Logs`. Existing data is NOT
+  migrated when you change these — the restore dialog only reads the current
+  `BackupDir`, so make sure old backups are moved or no longer needed before
+  switching. These directories are player-managed; the program never migrates
+  them automatically.
+- **`AutoSaveLog`**: `true` (default) auto-writes the log to `LogDir` after each
+  run; `false` disables auto-saving. The main window has an "auto-save log after
+  each run" checkbox at the bottom; a manual choice is stored in `MDRegUI.ini`
+  and takes precedence over this default. Turning auto-save off does not affect
+  the manual "Save log" button.
 - **Backup semantics**: every modifying task snapshots the original registry
   value / file / firewall-rule / Defender-exclusion existence **before** changing
   anything, into `Backup\<batch>\`. Restore = write back the original state;

@@ -15,6 +15,8 @@ namespace MDRegUI.Config
 
         public string Theme = "Dark";                    // Dark | Light
         public string Language = "auto";                 // auto | zh-Hans | zh-Hant | en | ru
+        // null = 未记忆（使用 cfg 默认值）；true/false = 玩家手动选择过
+        public bool? AutoSaveLog = null;
         public Dictionary<string, bool> TaskChecks = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         public bool HasTaskChecks = false;               // 是否存在勾选记忆（决定首次启动用 cfg 默认值）
 
@@ -37,6 +39,12 @@ namespace MDRegUI.Config
                     if (theme == "Dark" || theme == "Light") { state.Theme = theme; }
                     string lang = ini["UiState", "Language"];
                     if (lang == "auto" || lang == "zh-Hans" || lang == "zh-Hant" || lang == "en" || lang == "ru") { state.Language = lang; }
+                    string autoLog = ini["UiState", "AutoSaveLog"];
+                    if (!string.IsNullOrEmpty(autoLog))
+                    {
+                        bool al;
+                        if (bool.TryParse(autoLog, out al)) { state.AutoSaveLog = al; }
+                    }
 
                     foreach (var kv in EnumerateEntries(ini, "TaskChecks"))
                     {
@@ -77,6 +85,10 @@ namespace MDRegUI.Config
                 var ini = new IniDocument();
                 ini.SetValue("UiState", "Theme", Theme);
                 ini.SetValue("UiState", "Language", Language);
+                if (this.AutoSaveLog.HasValue)
+                {
+                    ini.SetValue("UiState", "AutoSaveLog", this.AutoSaveLog.Value ? "true" : "false");
+                }
                 foreach (var kv in TaskChecks)
                 {
                     ini.SetValue("TaskChecks", kv.Key, kv.Value ? "true" : "false");
