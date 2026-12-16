@@ -108,8 +108,22 @@ namespace MDRegUI
         private static void RunSilent(MainWindow window, string basePath)
         {
             var vm = window.ViewModelForSilent;
-            // 静默模式忽略勾选记忆，全部按 cfg 默认值
-            foreach (var t in vm.Tasks) { t.IsChecked = AppConfig.Current.GetTaskDefault(t.Id); }
+            // 静默模式忽略勾选记忆，全部按 cfg 默认值；同时统计是否有任何任务被勾选。
+            bool anyChecked = false;
+            foreach (var t in vm.Tasks)
+            {
+                t.IsChecked = AppConfig.Current.GetTaskDefault(t.Id);
+                anyChecked |= t.IsChecked;
+            }
+
+            // 零勾选修复：Run() 在 selected.Count==0 时提前返回，永远不会把 IsRunning
+            // 置 true / false，因此下面的 PropertyChanged 订阅收不到信号会导致进程永久挂起，
+            // 且不落盘日志。这里在订阅前先收尾退出，保证静默安装脚本不会卡死。
+            if (!anyChecked)
+            {
+                Current.Shutdown();
+                return;
+            }
 
             System.ComponentModel.PropertyChangedEventHandler onProp = null;
             onProp = (s, e) =>

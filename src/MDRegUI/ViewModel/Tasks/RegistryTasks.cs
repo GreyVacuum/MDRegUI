@@ -260,6 +260,12 @@ namespace MDRegUI.ViewModel.Tasks
 
             bool hasASLRTurnedOffForGamemd;
             {
+                // 修改前备份：Set-ProcessMitigation 实质改写 IFEO\<exe>\MitigationOptions，
+                // 属修改类任务，必须先快照原值才能在「还原备份」中撤销（BackupStore 支持 Binary/QWord）。
+                string ifeoKeyPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + AppConfig.Current.GameExeName;
+                ctx.Backup.SnapshotRegistryValue(this.TaskId, "HKLM", ifeoKeyPath, "MitigationOptions",
+                    Strings.T("Backup_Desc_ProcessMitigation"));
+
                 int exitCode; string stdOut, stdErr;
                 ConsoleCommandManager.RunConsoleCommand("powershell.exe",
                     "-Command \"Set-ProcessMitigation -Name " + AppConfig.Current.GameExeName + " -Disable ForceRelocateImages\"",
@@ -365,7 +371,8 @@ namespace MDRegUI.ViewModel.Tasks
             ConsoleCommandManager.RunConsoleCommand("cmd.exe",
                 "/c \"chcp 65001 > NUL && netsh advfirewall firewall show rule name=\\\"" + ruleName + "\\\"\"",
                 out exitCode, out stdOut, out stdErr);
-            return exitCode == 0 && stdOut.IndexOf("No rules match", StringComparison.OrdinalIgnoreCase) < 0;
+            // 与 RestoreService.FirewallRuleExists 保持一致：按规则名回显判定，不依赖本地化提示文本。
+            return exitCode == 0 && stdOut.IndexOf(ruleName, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static string GetExePathHashHex32(string path)

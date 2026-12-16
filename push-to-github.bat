@@ -32,10 +32,17 @@ echo   （没有新变更或已有相同提交，继续...）
 
 :commit_ok
 echo [4/4] 推送到 GitHub（可能会弹出浏览器让你登录 GitHub）...
-git remote remove origin 2>nul
-git remote add origin https://github.com/GreyVacuum/MDRegUI.git
+rem 幂等设置 remote：已存在则改 URL，不存在才添加，避免先删后建丢失其他本地配置
+git remote get-url origin >nul 2>&1
+if errorlevel 1 (
+    git remote add origin https://github.com/GreyVacuum/MDRegUI.git
+) else (
+    git remote set-url origin https://github.com/GreyVacuum/MDRegUI.git
+)
+if errorlevel 1 goto fail
 git branch -M main
-git push -f -u origin main
+rem 不用 -f：普通推送；若远端有本地未包含的提交会安全拒绝，由用户手动合并后再推
+git push -u origin main
 if errorlevel 1 goto fail
 
 echo.

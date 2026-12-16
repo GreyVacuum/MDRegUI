@@ -114,6 +114,44 @@ A layout & functional review of the Restore Backup dialog found and fixed 4 item
 | 20 | The "Select all" button selected every item including "already identical / no restore needed" ones, showing a greyed check that misleads (execution still filtered them out) | `BtnSelectAll_Click` now filters by `CanRestore`, selecting only restorable items |
 | 21 | The batch header showed a raw timestamp (`Header=BatchName`); the three-language `RestoreBatchHeader` ("Run {0} — {1} change(s)") was defined but never used | Kept `Header` as the grouping key (preserving group matching), added `DisplayHeader` formatted via `RestoreBatchHeader`, and pointed the XAML binding at `DisplayHeader` |
 
+### Ten-Dimension Parallel Deep Re-Review (2026-12-16)
+
+Five parallel review groups covered 10 dimensions (localization/theme, config/INI/resolution, backup/restore, task framework/registry, file/diagnostics/startup). All were read-only and cross-verified, confirming and fixing 10 previously undetected issues:
+
+| # | Issue | Fix |
+|---|-------|-----|
+| 22 | **Config system entirely ineffective**: all 22 `[Tasks]` lines in `MDRegUI.cfg` had trailing inline comments (`false   ; note`), but `IniDocument.Parse` only recognized line-leading `;`/`#` and did not strip trailing comments → `NetworkInterface=false` and `DirectXRuntime=false` were parsed as strings with comments, `bool.TryParse` failed and silently fell back to `true`; masked for a long time because the other 20 defaults are already `true` | `AppConfig.Apply` adds `StripInlineComment`: strips trailing comments only when `;`/`#` is preceded by whitespace, avoiding damage to whitespace-free semicolon lists like `VulnerableAvExes=cncnet5.dll;ares.dll`; round-trip verified for false/true/list/resolution values |
+| 23 | bool/int/double invalid values silently fell back, inconsistent with the "invalid value warning" promise of resolution items | `ParseBool/ParseInt/ParseDouble` now throw `FormatException` on parse failure; the existing `Apply` catch records a warning and keeps the default |
+| 24 | Silent mode hung forever: `RunSilent` triggered `Shutdown` only on `IsRunning` change; with all tasks disabled, `Run()` returned early at line 191 with no signal → process hung and no log was saved | `RunSilent` counts whether any task is checked and calls `Shutdown()` directly when none are, so silent installer scripts never stall |
+| 25 | Log export title showed the literal `AppTitle`: `BuildLogMarkdown` used `Strings.T("AppTitle")`, a key absent from all three language tables | Switched to the existing `this.AppTitle` property (from `AppNameFull`); no new key needed |
+| 26 | Auto-saved log missed the "execution complete" summary: `AutoSaveLog()` ran before `CompleteMsg` was enqueued | Reordered: append the completion summary message first, then call `AutoSaveLog()` |
+| 27 | Confirmation dialog wording lost semantics: `ConfirmIntro` `{0}`=total checked, `{1}`=modifying count, but both arguments were identical (`registryCount+fileCount ≡ count`), hiding how many read-only items were skipped | `ConfirmDialog.Show` adds a `totalChecked` parameter; `{0}`/`{1}` now receive their true values |
+| 28 | Firewall rule restore failed on Chinese Windows: `RuleExists`/`FirewallRuleExists` relied on the English text `"No rules match"`, but `chcp 65001` changes the code page, not netsh's display language → Chinese systems misjudged "rule exists" and could not remove tool-added rules via restore | Switched to rule-name echo detection (ASCII rule name in stdout means it exists), language-independent; applied to both locations |
+| 29 | `ProcessMitigation` changed the system ASLR setting with no backup snapshot, violating the "back up before modifying" promise, making the change unrestorable | Snapshot the IFEO registry value `MitigationOptions` before running `Set-ProcessMitigation`; added the `Backup_Desc_ProcessMitigation` description key in all three languages |
+| 30 | REG_EXPAND_SZ restored as REG_SZ: `SetRegistryValue`'s default branch wrote `ExpandString` and other types as String, so `%SystemRoot%`-style variables no longer expanded | Added `case "ExpandString"` using `RegistryValueKind.ExpandString` for faithful restoration |
+| 31 | `MessageItemViewModel.Level` setter notified a nonexistent property `LevelBrushKey` (dead code, no XAML binding) | Removed the invalid notification; `Level` itself is already notified by `SetProperty`, so the color binding refreshes normally |
+
+Verification: three-language keys fully aligned at 149×3; 9 changed files all passed Roslyn (C# 7.3) syntax parsing; the cfg parsing fix was regression-tested against false/true/list/resolution inputs. All changes are local and **have not been committed, compiled, or released**.
+
+### Second-Pass Review: Fix Regressions + Uncovered Areas (2026-12-16)
+
+Four parallel review groups covered "prior-fix regressions / UI resource layer / build & deploy layer / line-by-line task cross-check". Every finding was manually re-verified; 6 items were confirmed and fixed, 2 were classified as false positives or known limitations:
+
+| # | Issue | Handling |
+|---|-------|----------|
+| 32 | `StripInlineComment` mistook `a.dll ; b.dll` (semicolon preceded by whitespace) in a list value for a trailing comment, truncating it and dropping entries from the false-positive file list | `VulnerableAvExes` now parses the raw `value`, bypassing comment stripping |
+| 33 | REG_EXPAND_SZ backup used `GetValue`, which expands environment variables by default, losing the `%SystemRoot%` literal; the identical check expanded as well, causing false mismatches | Both backup and identical check now use `RegistryValueOptions.DoNotExpandEnvironmentNames`, making the restored ExpandString type truly faithful |
+| 34 | `push-to-github.bat` used `git push -f` to overwrite remote history, and removed/re-added origin on every run, silently losing remote commits on a divergent local; with no `.gitignore`, `git add -A` committed bin/obj artifacts | Removed `-f` in favor of a normal push; remote setup is now idempotent; added `.gitignore` for build outputs and runtime files |
+| 35 | The English disclosure doc `Changes-vs-Mo3RegUI.en.md` was missing items 22–31 (incomplete GPLv3 modification disclosure) | Added items 22–31 to the English version, keeping both languages consistent |
+| 36 | Firewall rule restore is not covered by an undo snapshot (the manifest stores only rule name + existence; the hash cannot reverse-engineer program/direction, so a deleted rule cannot be rebuilt from the manifest) | Did NOT add an ineffective snapshot (which would create a dead, non-functioning record); instead documented the limitation honestly in the class comment — restore by re-running the Firewall task |
+| 37 | Log line colors do not refresh after a theme switch (the converter samples colors at Convert time; the Binding is not re-evaluated like a DynamicResource) | Recorded as a known, purely visual limitation; not changed (architecture change to the converter carries more risk than benefit) |
+
+Re-verified as **false positives, not changed** (2 items):
+- Firewall rule existence detection changed from "English No rules match" to "rule-name echo" — research confirms netsh's exitCode (exists=0/missing≠0) and rule-name echo are both language-independent; the concern about "error text echoing the rule name" is unfounded, and the current dual-signal check is sound.
+- `TaskDefaults[key]=ParseBool(v,true)` not writing the key on exception, but `GetTaskDefault` returns `true` for a missing key — equivalent to the fallback; other fields' initial values also equal their fallbacks, so behavior is safe.
+
+Verification: changed files are syntactically balanced; three-language keys remain aligned at 149×3; the `push-to-github.bat` and `.gitignore` changes do not affect compilation. **Not committed, compiled, or released.**
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

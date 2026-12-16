@@ -102,6 +102,44 @@
 | 20 | 「全选」按钮把所有项设为选中，包括"已一致·无需还原"项，使其显示灰色勾选造成误解（虽执行时会二次过滤不会误还原） | `BtnSelectAll_Click` 增加 `CanRestore` 过滤，只勾选可还原项 |
 | 21 | 批次头显示裸时间戳（`Header=BatchName`），字符串表已定义三语 `RestoreBatchHeader`（"运行 {0} — 共 {1} 项修改"）却从未使用 | 保留 `Header` 作分组 key（不破坏分组匹配），新增 `DisplayHeader` 用 `RestoreBatchHeader` 格式化显示，XAML 绑定改指 `DisplayHeader` |
 
+### 十维并行深度复审（2026-12-16）
+
+以 5 组并行审查覆盖 10 个维度（本地化/主题、配置/INI/分辨率、备份/还原、任务框架/注册表、文件/诊断/启动流程），全部仅只读审查后交叉验证，共确认并修复 10 项此前未发现的问题：
+
+| # | 问题 | 修复 |
+|---|------|------|
+| 22 | **配置系统整体失效**：`MDRegUI.cfg` 的 `[Tasks]` 22 行均写行尾内联注释（`false   ; 说明`），但 `IniDocument.Parse` 只认行首 `;`/`#`，不剥离行尾注释 → `NetworkInterface=false`、`DirectXRuntime=false` 被解析成带注释的字符串，`bool.TryParse` 失败后静默回退 `true`；因其余 20 项默认即 `true` 而长期被掩盖 | `AppConfig.Apply` 新增 `StripInlineComment`：仅当 `;`/`#` 前为空白字符时剥离行尾注释，避免误伤 `VulnerableAvExes=cncnet5.dll;ares.dll` 这类无空白分号分隔列表；经往返验证 false/true/列表/分辨率各类值均正确 |
+| 23 | bool/int/double 非法值静默回退，与分辨率项「非法值告警」承诺不一致 | `ParseBool/ParseInt/ParseDouble` 解析失败改抛 `FormatException`，由 `Apply` 既有 catch 统一记录警告并保留默认值 |
+| 24 | 静默模式零勾选永久挂起：`RunSilent` 仅靠 `IsRunning` 变化触发 `Shutdown`，若 cfg 全关则 `Run()` 第191行提前返回、不发信号 → 进程挂起且不落盘日志 | `RunSilent` 统计是否有勾选任务，零勾选时直接 `Shutdown()` 收尾退出，保证静默安装脚本不卡死 |
+| 25 | 日志导出标题显示字面量 `AppTitle`：`BuildLogMarkdown` 用 `Strings.T("AppTitle")`，三语表无此键 | 改用已有属性 `this.AppTitle`（取 `AppNameFull`），无需新增键 |
+| 26 | 自动落盘日志缺「执行完成」摘要：`AutoSaveLog()` 早于 `CompleteMsg` 入列 | 调整顺序：先追加完成摘要消息，再 `AutoSaveLog()` |
+| 27 | 确认弹窗文案语义失真：`ConfirmIntro` 的 `{0}`=勾选总数、`{1}`=修改类数，但两参数恒等（`registryCount+fileCount ≡ count`），用户看不出多少只读项被跳过 | `ConfirmDialog.Show` 增加 `totalChecked` 参数，传 `GetCheckedCount()`；`{0}`/`{1}` 各传其真实语义 |
+| 28 | 防火墙规则还原在中文 Windows 失效：`RuleExists`/`FirewallRuleExists` 依赖英文文本 `"No rules match"`，而 `chcp 65001` 只切代码页不改 netsh 显示语言 → 中文系统误判"规则存在"，工具新增的防火墙例外无法通过还原删除 | 改为按规则名回显判定（`stdout` 含 ASCII 规则名即存在），与语言无关；两处同步修改 |
+| 29 | `ProcessMitigation` 修改系统 ASLR 设置却无备份快照，违反「修改类任务执行前自动备份」承诺，改动不可还原 | 执行 `Set-ProcessMitigation` 前对 IFEO 注册表值 `MitigationOptions` 快照；三语补 `Backup_Desc_ProcessMitigation` 描述键 |
+| 30 | REG_EXPAND_SZ 还原退化为 REG_SZ：`SetRegistryValue` 的 default 分支把 `ExpandString` 等类型写成 String，`%SystemRoot%` 等环境变量不再展开 | 增加 `case "ExpandString"` 用 `RegistryValueKind.ExpandString` 忠实还原 |
+| 31 | `MessageItemViewModel.Level` setter 通知不存在的属性 `LevelBrushKey`（死代码，无任何 XAML 绑定） | 移除无效通知；`Level` 本身已被 `SetProperty` 通知，颜色绑定正常刷新 |
+
+验证：三语键 149×3 完全对齐；9 个改动文件全部通过 Roslyn（C# 7.3）语法解析；cfg 解析修复经 false/true/列表/分辨率多组输入回归验证。改动均已在本地落地，**尚未提交/编译/发行**。
+
+### 第二轮复审：修复回归 + 未覆盖区域（2026-12-16）
+
+以 4 组并行审查覆盖「上轮修复回归 / UI 资源层 / 构建部署层 / 任务逐行对照」，并对每条发现逐一人工复核，确认并修复 6 项、明确 2 项为误报或已知限制：
+
+| # | 问题 | 处理 |
+|---|------|------|
+| 32 | `StripInlineComment` 会把列表值中的 `a.dll ; b.dll`（分号前有空格）误当行尾注释截断，导致杀软误检清单漏项 | `VulnerableAvExes` 改用原始 `value` 解析，不经过注释剥离 |
+| 33 | REG_EXPAND_SZ 备份时 `GetValue` 默认展开环境变量，快照丢失 `%SystemRoot%` 字面量；一致性判定同样展开造成误判 | 备份与一致性判定均改用 `RegistryValueOptions.DoNotExpandEnvironmentNames`，使还原的 ExpandString 类型真正忠实 |
+| 34 | `push-to-github.bat` 使用 `git push -f` 强制覆盖远端历史，且每次先删后建 origin，本地分叉时静默丢失远端提交；项目无 `.gitignore`，`git add -A` 会提交 bin/obj 产物 | 去掉 `-f` 改为普通推送；remote 改幂等设置；新增 `.gitignore` 忽略构建产物与运行期文件 |
+| 35 | 英文披露文档 `Changes-vs-Mo3RegUI.en.md` 缺失第 22–31 项（GPLv3 修改披露不完整） | 补齐英文版第 22–31 项，中英披露一致 |
+| 36 | 防火墙规则还原不纳入撤销快照（清单仅存规则名+存在性，hash 无法反推 program/direction，删除后无法从清单重建） | 未强行补无效快照（会产生无法生效的死记录），改为在类注释中如实说明此限制，恢复方式＝重跑防火墙任务 |
+| 37 | 主题切换后既有日志行颜色不刷新（转换器在 Convert 时取色，Binding 不随 DynamicResource 重新求值） | 记录为已知的纯视觉限制，不改动（改动转换器架构风险大于收益） |
+
+复核后确认为**误报、不改动**的 2 项：
+- 防火墙规则存在性判定由「英文 No rules match」改为「规则名回显」——经查证 netsh 的 exitCode（存在=0/不存在≠0）与规则名回显均为语言无关信号，不存在代理担忧的「错误提示回显规则名」误判，当前双信号判定稳健。
+- `TaskDefaults[key]=ParseBool(v,true)` 抛异常时不写键，但 `GetTaskDefault` 缺键恰好返回 `true`，与 fallback 等价；其余字段初始值也等于各自 fallback，行为安全。
+
+验证：改动文件语法平衡、三语键仍 149×3 对齐；`push-to-github.bat` 与 `.gitignore` 变更不影响编译。**尚未提交/编译/发行**。
+
 ## 许可证声明
 
 本程序为自由软件：你可以根据自由软件基金会发布的 GNU 通用公共许可证条款（许可证第 3 版，或你选择的任何更新版本）重新分发和 / 或修改它。本程序的发布出于实用目的，但**不作任何担保**；亦不暗含对适销性或特定用途适用性的担保。详情请参阅 GNU 通用公共许可证。

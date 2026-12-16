@@ -26,7 +26,9 @@ namespace MDRegUI.Backup
 
     /// <summary>
     /// 可选择还原服务：读取全部批次 → 构建逐项列表 → 勾选还原。
-    /// 还原前对每项再次快照到 Backup\&lt;批次&gt;\undo-&lt;时间&gt;\，保证还原操作可撤销。
+    /// 还原前对注册表值/文件项再次快照到 Backup\&lt;批次&gt;\undo-&lt;时间&gt;\，使其可撤销。
+    /// 防火墙规则项不纳入撤销快照：清单只记录规则名与存在性，规则名中的 hash 无法反推
+    /// program/direction，故删除后无法从清单重建；如需恢复该规则，重新运行防火墙设置任务即可。
     /// </summary>
     public static class RestoreService
     {
@@ -118,7 +120,8 @@ namespace MDRegUI.Backup
                     string keyPath = item.Target.Substring(item.Target.IndexOf("::", StringComparison.Ordinal) + 2);
                     using (RegistryKey key = OpenReadOnly(hive, keyPath))
                     {
-                        object current = key == null ? null : key.GetValue(item.ValueName, null);
+                        // 与备份侧一致：ExpandString 不展开，避免把 %SystemRoot% 的展开值误判为不一致
+                        object current = key == null ? null : key.GetValue(item.ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                         if (item.Original == "NOT_PRESENT") { return current == null; }
                         if (current == null) { return false; }
                         return Encode(current) == DecodeMultiline(item.Original);
@@ -200,7 +203,10 @@ namespace MDRegUI.Backup
                             // 执行前已存在玩家自己的规则，不动
                             continue;
                         }
-                        // 原本不存在 → 还原=删除工具加的规则
+                        // 原本不存在 → 还原=删除工具加的规则。
+                        // 防火墙规则不做撤销快照：清单无 program/direction，无法据此重建规则，
+                        // 强行记录 EXISTS 只会让撤销批次里出现一条无法生效的死记录。
+                        // 恢复方式：重新运行防火墙设置任务。
                         ConsoleCommandManager.RunConsoleCommand("cmd.exe",
                             "/c \"chcp 65001 > NUL && netsh advfirewall firewall delete rule name=\\\"" + item.Target + "\\\"\"",
                             out _, out _, out _);
@@ -255,6 +261,10 @@ namespace MDRegUI.Backup
                 case "Binary":
                     key.SetValue(name, Convert.FromBase64String(text), RegistryValueKind.Binary);
                     break;
+                case "ExpandString":
+                    // REG_EXPAND_SZ 必须按原类型还原，否则 %SystemRoot% 等环境变量不再展开。
+                    key.SetValue(name, text, RegistryValueKind.ExpandString);
+                    break;
                 default:
                     key.SetValue(name, text, RegistryValueKind.String);
                     break;
@@ -277,7 +287,10 @@ namespace MDRegUI.Backup
             ConsoleCommandManager.RunConsoleCommand("cmd.exe",
                 "/c \"chcp 65001 > NUL && netsh advfirewall firewall show rule name=\\\"" + ruleName + "\\\"\"",
                 out exitCode, out stdOut, out stdErr);
-            return exitCode == 0 && stdOut.IndexOf("No rules match", StringComparison.OrdinalIgnoreCase) < 0;
+            // 不可依赖本地化的 "No rules match" 提示：中文/其他语言 Windows 上该文本不同，
+            // 会误判为「规则存在」，导致工具新增的防火墙规则无法被还原删除。
+            // 规则名是 ASCII（prefix-dir-hash），找到规则时 netsh 必定原样回显，据此判定与语言无关。
+            return exitCode == 0 && stdOut.IndexOf(ruleName, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static bool FilesEqual(string a, string b)

@@ -1,0 +1,19 @@
+# Visual Studio / MSBuild 构建产物
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+
+# 运行期生成（程序启动时创建，不应入库）
+Backup/
+MDRegUI.ini
+
+# 系统 / 编辑器杂项
+Thumbs.db
+desktop.ini
+*.log

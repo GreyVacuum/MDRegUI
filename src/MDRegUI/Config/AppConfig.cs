@@ -125,7 +125,7 @@ namespace MDRegUI.Config
 
         private void Apply(string section, string key, string value)
         {
-            string v = value.Trim();
+            string v = StripInlineComment(value);
             try
             {
                 switch (section.ToLowerInvariant())
@@ -172,7 +172,9 @@ namespace MDRegUI.Config
                             case "ra2installpathexe": Ra2InstallPathExe = v; break;
                             case "yrinstallpathexe": YrInstallPathExe = v; break;
                             case "vulnerableavexes":
-                                VulnerableAvExes = v.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+                                // 列表值用原始 value：列表项可能写成 "a.dll ; b.dll"（分号前有空格），
+                                // 若经 StripInlineComment 会把后半段误当行尾注释丢弃，导致漏检文件。
+                                VulnerableAvExes = value.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
                                     .Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
                                 break;
                         }
@@ -188,23 +190,49 @@ namespace MDRegUI.Config
             }
         }
 
+        /// <summary>
+        /// 剥离行尾内联注释，例如 "false   ; 说明" → "false"。
+        /// 仅当 ; 或 # 前面是空白字符时才视为注释起始，避免误伤
+        /// VulnerableAvExes=cncnet5.dll;ares.dll 这类无空白的分号分隔列表值。
+        /// 行首注释由 IniDocument.Parse 负责，这里只处理「值后」注释。
+        /// </summary>
+        private static string StripInlineComment(string value)
+        {
+            if (value == null) { return ""; }
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if ((c == ';' || c == '#') && i > 0 && char.IsWhiteSpace(value[i - 1]))
+                {
+                    return value.Substring(0, i).Trim();
+                }
+            }
+            return value.Trim();
+        }
+
+        // 解析失败时抛出 FormatException，由 Apply 的 catch 统一记录警告并保留默认值，
+        // 与 MaxGameResolution 等项的「非法值告警」承诺一致，不再静默忽略非法配置。
         private static bool ParseBool(string v, bool fallback)
         {
             bool b;
             if (bool.TryParse(v, out b)) { return b; }
             if (v == "1") { return true; }
             if (v == "0") { return false; }
-            return fallback;
+            throw new FormatException("Invalid boolean value.");
         }
 
         private static int ParseInt(string v, int fallback)
         {
-            int i; return int.TryParse(v, out i) ? i : fallback;
+            int i;
+            if (int.TryParse(v, out i)) { return i; }
+            throw new FormatException("Invalid integer value.");
         }
 
         private static double ParseDouble(string v, double fallback)
         {
-            double d; return double.TryParse(v, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out d) ? d : fallback;
+            double d;
+            if (double.TryParse(v, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out d)) { return d; }
+            throw new FormatException("Invalid double value.");
         }
 
         public bool GetTaskDefault(string taskId)

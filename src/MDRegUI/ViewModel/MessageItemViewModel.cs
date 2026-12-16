@@ -16,7 +16,7 @@ namespace MDRegUI.ViewModel
         public MessageLevel Level
         {
             get { return this.level; }
-            set { this.SetProperty(ref this.level, value, "Level"); OnPropertyChanged("LevelBrushKey"); }
+            set { this.SetProperty(ref this.level, value, "Level"); }
         }
         public string Text { get { return this.text; } set { this.SetProperty(ref this.text, value, "Text"); } }
 

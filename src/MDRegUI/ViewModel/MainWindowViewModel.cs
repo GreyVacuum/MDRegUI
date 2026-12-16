@@ -238,11 +238,12 @@ namespace MDRegUI.ViewModel
             foreach (var t in this.Tasks) { UiState.Current.TaskChecks[t.Id] = t.IsChecked; }
             UiState.Current.Save();
 
-            // 日志自动落盘（P3）
-            this.AutoSaveLog();
-
+            // 完成摘要先入列，再自动落盘，保证日志包含"全部任务已完成"统计行
             this.Messages.Add(new MessageItemViewModel(Strings.T("CompleteTitle"), MessageLevel.Info,
                 Strings.F("CompleteMsg", this.GetCheckedCount())));
+
+            // 日志自动落盘（P3）：在摘要写入之后，落盘的日志才完整
+            this.AutoSaveLog();
         }
 
         // ---- 日志导出 ----
@@ -279,7 +280,7 @@ namespace MDRegUI.ViewModel
         public string BuildLogMarkdown()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("# " + Strings.T("AppTitle"));
+            sb.AppendLine("# " + this.AppTitle);
             sb.AppendLine();
             sb.AppendLine("- " + this.AuthorDisplay);
             sb.AppendLine("- " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));

@@ -49,7 +49,9 @@ namespace MDRegUI.Backup
                 {
                     if (key != null)
                     {
-                        original = key.GetValue(valueName, null);
+                        // REG_EXPAND_SZ 必须保留未展开的字面量（如 %SystemRoot%\...），
+                        // 否则快照时已被展开为绝对路径，还原时的 ExpandString 类型就失去意义。
+                        original = key.GetValue(valueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
                         if (original != null)
                         {
                             exists = true;

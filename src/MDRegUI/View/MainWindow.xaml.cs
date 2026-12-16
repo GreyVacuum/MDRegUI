@@ -120,7 +120,7 @@ namespace MDRegUI.View
                 ? MessageBox.Show(this,
                     Strings.F("ConfirmIntro", this.viewModel.GetCheckedCount(), 0),
                     Strings.T("ConfirmTitle"), MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK
-                : ConfirmDialog.Show(this, modifying);
+                : ConfirmDialog.Show(this, modifying, this.viewModel.GetCheckedCount());
             if (!confirmed) { return; }
             this.viewModel.Run();
         }
