@@ -201,12 +201,15 @@ namespace MDRegUI.Config
                             case "ra2installpathexe": Ra2InstallPathExe = v; break;
                             case "yrinstallpathexe": YrInstallPathExe = v; break;
                             case "vulnerableavexes":
-                                // 列表值用原始 value 按 ';' 拆分，保留 "a.dll; b.dll" 这类紧凑列表。
-                                // 但对每一项再剥离"空白+;/#"行尾注释，否则写成
-                                //   VulnerableAvExes=cncnet5.dll;ares.dll ; 我的注释
-                                // 时，"我的注释"会被当成必备文件名，导致误报"文件缺失"。
-                                VulnerableAvExes = value.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
-                                    .Select(s => StripInlineComment(s)).Where(s => s.Length > 0).ToList();
+                                // 列表用逗号分隔（';' 是 INI 注释符，不再兼作分隔符，从根源上消除歧义）：
+                                //   VulnerableAvExes=cncnet5.dll,ares.dll ; 我的注释
+                                // 先对整行剥离行尾注释，再按逗号拆分。为兼容旧版用分号分隔的 cfg，
+                                // 仅当整行不含逗号时才回退按分号拆分。StripInlineComment 只在
+                                // ";/# 前有空白"时剥离，故 "ares#1.dll" 这类文件名不受影响。
+                                string avList = StripInlineComment(value);
+                                char avSep = avList.Contains(",") ? ',' : ';';
+                                VulnerableAvExes = avList.Split(new char[] { avSep }, StringSplitOptions.RemoveEmptyEntries)
+                                    .Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
                                 break;
                         }
                         break;

@@ -76,7 +76,7 @@ namespace MDRegUI.Localization
             // ---- UI ----
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — MD Registry Tool" },
-            { "AppSubtitle", "Based on Mo3RegUI (GPLv3) · v1.0.5" },
+            { "AppSubtitle", "Based on Mo3RegUI (GPLv3) · v1.0.6" },
             { "AuthorDisplay", "Author: SadPencil / GreyVacuum" },
             { "TaskListHeader", "Task list ({0} items)" },
             { "GroupDiagnostics", "System diagnostics (read-only)" },
@@ -134,6 +134,7 @@ namespace MDRegUI.Localization
             { "SingleInstance", "MDRegUI is already running." },
 
             // ---- TaskManager ----
+            { "TaskManager_FailedTitle", "Execution failed" },
             { "TaskManager_ExecutionFailed", "Execution failed: {0}" },
             { "TaskManager_ExecutionComplete", "Execution complete." },
             { "Task_ProcessExitCodeFailure", "Process returned exit code {0}. Execution failed." },
@@ -278,7 +279,7 @@ namespace MDRegUI.Localization
         {
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — MD 注册机" },
-            { "AppSubtitle", "基于 Mo3RegUI (GPLv3) · v1.0.5" },
+            { "AppSubtitle", "基于 Mo3RegUI (GPLv3) · v1.0.6" },
             { "AuthorDisplay", "作者：SadPencil / GreyVacuum" },
             { "TaskListHeader", "任务清单（{0} 项）" },
             { "GroupDiagnostics", "系统诊断（只读）" },
@@ -335,6 +336,7 @@ namespace MDRegUI.Localization
             { "CfgWarnItem", "⚠ {0}" },
             { "SingleInstance", "MDRegUI 已经在运行中。" },
 
+            { "TaskManager_FailedTitle", "执行失败" },
             { "TaskManager_ExecutionFailed", "执行失败：{0}" },
             { "TaskManager_ExecutionComplete", "执行完成。" },
             { "Task_ProcessExitCodeFailure", "进程返回退出码 {0}，执行失败。" },
@@ -476,7 +478,7 @@ namespace MDRegUI.Localization
         {
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — MD 註冊機" },
-            { "AppSubtitle", "基於 Mo3RegUI (GPLv3) · v1.0.5" },
+            { "AppSubtitle", "基於 Mo3RegUI (GPLv3) · v1.0.6" },
             { "AuthorDisplay", "作者：SadPencil / GreyVacuum" },
             { "TaskListHeader", "任務清單（{0} 項）" },
             { "GroupDiagnostics", "系統診斷（唯讀）" },
@@ -533,6 +535,7 @@ namespace MDRegUI.Localization
             { "CfgWarnItem", "⚠ {0}" },
             { "SingleInstance", "MDRegUI 已在執行中。" },
 
+            { "TaskManager_FailedTitle", "執行失敗" },
             { "TaskManager_ExecutionFailed", "執行失敗：{0}" },
             { "TaskManager_ExecutionComplete", "執行完成。" },
             { "Task_ProcessExitCodeFailure", "處理程序傳回結束代碼 {0}，執行失敗。" },
@@ -674,7 +677,7 @@ namespace MDRegUI.Localization
         {
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — утилита реестра MD" },
-            { "AppSubtitle", "Основано на Mo3RegUI (GPLv3) · v1.0.5" },
+            { "AppSubtitle", "Основано на Mo3RegUI (GPLv3) · v1.0.6" },
             { "AuthorDisplay", "Автор: SadPencil / GreyVacuum" },
             { "TaskListHeader", "Список задач ({0} шт.)" },
             { "GroupDiagnostics", "Диагностика системы (только чтение)" },
@@ -730,6 +733,7 @@ namespace MDRegUI.Localization
             { "ConfigWarnHeader", "Проверка конфигурации (предупреждений: {0})" },
             { "CfgWarnItem", "⚠ {0}" },
             { "SingleInstance", "MDRegUI уже запущен." },
+            { "TaskManager_FailedTitle", "Ошибка выполнения" },
             { "TaskManager_ExecutionFailed", "Выполнение завершилось ошибкой: {0}" },
             { "TaskManager_ExecutionComplete", "Выполнение завершено." },
             { "Task_ProcessExitCodeFailure", "Процесс завершился с кодом {0}. Выполнение не удалось." },

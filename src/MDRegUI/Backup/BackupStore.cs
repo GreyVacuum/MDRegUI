@@ -161,17 +161,28 @@ namespace MDRegUI.Backup
         // ------------------------------------------------------------------
         private static RegistryKey OpenKey(string hive, string keyPath, bool writable)
         {
+            // OpenBaseKey 返回的新句柄必须释放，否则每次快照泄漏一个注册表句柄；
+            // Registry.CurrentUser 是静态单例，不可释放。子键是独立句柄，父键释放后仍有效。
+            RegistryKey baseKey;
+            bool ownsBaseKey;
             if (hive == "HKLM32")
             {
-                return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32)
-                    .OpenSubKey(keyPath, writable);
+                baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+                ownsBaseKey = true;
             }
-            if (hive == "HKLM")
+            else if (hive == "HKLM")
             {
-                return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Default)
-                    .OpenSubKey(keyPath, writable);
+                baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Default);
+                ownsBaseKey = true;
             }
-            return Registry.CurrentUser.OpenSubKey(keyPath, writable);
+            else
+            {
+                baseKey = Registry.CurrentUser;
+                ownsBaseKey = false;
+            }
+            RegistryKey result = baseKey.OpenSubKey(keyPath, writable);
+            if (ownsBaseKey) { baseKey.Dispose(); }
+            return result;
         }
 
         private static string EncodeRegistryValue(object value, RegistryValueKind kind)

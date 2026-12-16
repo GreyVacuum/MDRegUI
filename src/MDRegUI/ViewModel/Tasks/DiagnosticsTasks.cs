@@ -143,11 +143,14 @@ namespace MDRegUI.ViewModel.Tasks
         {
             try
             {
-                var HKLM_32 = Microsoft.Win32.RegistryKey.OpenBaseKey(
-                    Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry32);
-                var xnaKey = HKLM_32.OpenSubKey(@"SOFTWARE\Microsoft\XNA\Framework\v4.0");
-                object installValue = xnaKey == null ? null : xnaKey.GetValue("Installed");
-                return installValue != null && Convert.ToInt32(installValue, CultureInfo.InvariantCulture) == 1;
+                // RegistryKey 持有原生句柄，必须用 using 释放；此前此处泄漏两个句柄。
+                using (var HKLM_32 = Microsoft.Win32.RegistryKey.OpenBaseKey(
+                    Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry32))
+                using (var xnaKey = HKLM_32.OpenSubKey(@"SOFTWARE\Microsoft\XNA\Framework\v4.0"))
+                {
+                    object installValue = xnaKey == null ? null : xnaKey.GetValue("Installed");
+                    return installValue != null && Convert.ToInt32(installValue, CultureInfo.InvariantCulture) == 1;
+                }
             }
             catch (Exception) { return false; }
         }

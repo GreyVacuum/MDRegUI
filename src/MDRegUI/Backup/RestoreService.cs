@@ -58,11 +58,23 @@ namespace MDRegUI.Backup
             {
                 string manifest = Path.Combine(batch, "manifest.txt");
                 if (!File.Exists(manifest)) { continue; }
-                foreach (string line in File.ReadAllLines(manifest))
+                // 单个批次/单行的损坏或读取失败不得让整个还原对话框打不开——
+                // 玩家往往正是系统出问题后才来还原，此时更要尽量显示可用项。
+                string[] lines;
+                try { lines = File.ReadAllLines(manifest); }
+                catch (Exception) { continue; } // 该批次清单读不了，跳过，继续其它批次
+                foreach (string line in lines)
                 {
                     if (line.Length == 0 || line.StartsWith("#")) { continue; }
-                    var item = ParseLine(line, Path.GetFileName(batch), batch);
-                    if (item != null) { item.IsIdentical = CheckIdentical(item); items.Add(item); }
+                    try
+                    {
+                        var item = ParseLine(line, Path.GetFileName(batch), batch);
+                        if (item == null) { continue; }
+                        try { item.IsIdentical = CheckIdentical(item); }
+                        catch (Exception) { item.IsIdentical = false; } // 状态判定失败→按"可还原"显示，交由用户判断
+                        items.Add(item);
+                    }
+                    catch (Exception) { } // 畸形清单行：跳过，不影响其它项
                 }
             }
             return items;
@@ -274,14 +286,27 @@ namespace MDRegUI.Backup
             // - 可写（Restore 回写原值）用 CreateSubKey，以便键被删后仍能重建还原。
             // 旧实现无论读写都 CreateSubKey，是"备份/还原行为无法理解"的根因之一。
             RegistryKey baseKey;
+            bool ownsBaseKey; // OpenBaseKey 新建的句柄需要释放；Registry.CurrentUser 是静态单例不可释放
             if (hive == "HKLM32")
+            {
                 baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+                ownsBaseKey = true;
+            }
             else if (hive == "HKLM")
+            {
                 baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Default);
+                ownsBaseKey = true;
+            }
             else
+            {
                 baseKey = Registry.CurrentUser;
+                ownsBaseKey = false;
+            }
 
-            return writable ? baseKey.CreateSubKey(keyPath) : baseKey.OpenSubKey(keyPath, false);
+            // 子键是独立句柄，拿到后即可安全释放父 base key，避免句柄泄漏。
+            RegistryKey result = writable ? baseKey.CreateSubKey(keyPath) : baseKey.OpenSubKey(keyPath, false);
+            if (ownsBaseKey) { baseKey.Dispose(); }
+            return result;
         }
 
         private static void SetRegistryValue(RegistryKey key, string name, string text, string kindText)

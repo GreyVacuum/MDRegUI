@@ -31,7 +31,7 @@
 | `CnCDDrawDllName` / `CnCDDrawIniName` | 渲染器部署与 RemoveZoneIdentifier | 无 |
 | `ClientVolumeDefault` | ClientVolume 值无效时重写为该值（0–1） | 无 |
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg 的 InstallPath 目标 | 无 |
-| `VulnerableAvExes` | FalsePositive 文件列表（`;` 分隔，空项会被过滤） | 无 |
+| `VulnerableAvExes` | FalsePositive 文件列表（**逗号**分隔，空项会被过滤；`;`/`#` 是注释符勿作分隔，旧版分号配置仍兼容） | 无 |
 | `RetentionRuns` | 还原对话框在启动及每次执行后的批次清理 | 无 |
 | 任何未知键 | — | **在日志中告警** |
 
@@ -93,7 +93,7 @@ CnCDDrawIniName=cnc-ddraw.ini
 ClientVolumeDefault=0.8
 Ra2InstallPathExe=RA2.EXE
 YrInstallPathExe=RA2MD.EXE
-VulnerableAvExes=cncnet5.dll;ares.dll;Phobos.dll;Syringe.exe;Resources/ddraw_dxwnd.dll
+VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxwnd.dll
 
 [Backup]
 RetentionRuns=0

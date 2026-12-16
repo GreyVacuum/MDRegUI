@@ -190,6 +190,22 @@ This round reviewed the tool from a "real user" perspective, focusing on executi
 
 Verification: 27 source files parse cleanly under C# 7.3; four languages aligned at 185 keys with matching placeholders; encoding strategy lossless round-trip in 5 cases; all changed method signatures cross-checked against call sites.
 
+## Interaction fixes in v1.0.6 (2026-12-16)
+
+This round reviewed the tool by walking through real user workflows and running executable tests, fixing interaction and robustness issues missed earlier.
+
+- **Task sub-items could not be checked (critical)**: `TaskGroupViewModel.Items` and the restore dialog's `BatchViewModel.Items` were declared as fields; WPF `{Binding Items}` resolves only CLR properties, so the sub-item lists rendered empty and could not be selected. Both changed to collection properties.
+- **Tri-state select-all**: kept the `?? false` semantic fix; tests of 12 consecutive clicks and unchecking one item after full-select all converge with no rebound.
+- **VulnerableAvExes now comma-separated**: `;` is the INI comment marker and no longer doubles as a list separator (root cause of "trailing comment mistaken for a filename"); comments are stripped before splitting on commas, legacy semicolon configs still work. cfg and reference docs updated.
+- **Log titles follow language switch**: log categories now store a language key and translate on display, so exported log headings update after switching language (previously stuck in the old language).
+- **Startup exceptions no longer lock the UI**: if initialization (backup / manager / worker start) throws, `Run()` resets `IsRunning` and logs a Critical message — the UI no longer stays stuck on "running" and silent scripts no longer hang.
+- **Backup-save resilience**: a failed `SaveManifest` / retention cleanup no longer swallows the completion summary and log auto-save.
+- **Registry handle leaks**: XNA detection and the backup/restore `OpenBaseKey` paths now dispose the parent key (while leaving the `Registry.CurrentUser` singleton untouched).
+- **Restore dialog resilience**: a corrupt manifest line or a failed status check is skipped instead of preventing the whole restore dialog from opening.
+- Four dictionaries gain the `TaskManager_FailedTitle` key (186 aligned); version unified to v1.0.6.
+
+Verification: 27 files parse cleanly under C# 7.3; four languages aligned at 186 keys with no placeholder conflicts; 8 checkbox-state assertions and 4 language-switch assertions pass; config/encoding/INI-idempotency scenarios pass (GBK cases were simulated under Chinese-Windows semantics because the Linux container's ANSI code page differs).
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

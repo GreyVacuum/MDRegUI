@@ -200,41 +200,68 @@ namespace MDRegUI.ViewModel
             this.IsRunning = true;
             this.lastBackupCount = 0;
 
-            this.currentBackup = BackupStore.StartNew(this.basePath);
-
-            var ctx = new TaskContext { GameDir = this.gameDir, Backup = this.currentBackup };
-
-            this.mainTaskManager = new TaskManager(selected);
-            this.mainTaskManager.ReportMessage += (object s, TaskMessageEventArgs e) =>
+            // 初始化阶段（建备份批次、建任务管理器、启动 worker）任何异常都必须复位 IsRunning，
+            // 否则界面永久锁死在"执行中"（按钮全灰、无法再操作），静默模式更会永久挂起。
+            // 复位会触发 IsRunning true→false，静默模式的 onProp 因此正常收尾退出。
+            try
             {
-                var task = s as ITask;
-                string category = task == null ? "" : Strings.T(task.DescriptionKey);
-                this.Messages.Add(new MessageItemViewModel(category, e.Level, e.Text));
-            };
-            this.mainTaskManager.TaskCompleted += (object s, TaskCompletedEventArgs e) =>
+                this.currentBackup = BackupStore.StartNew(this.basePath);
+
+                var ctx = new TaskContext { GameDir = this.gameDir, Backup = this.currentBackup };
+
+                this.mainTaskManager = new TaskManager(selected);
+                this.mainTaskManager.ReportMessage += (object s, TaskMessageEventArgs e) =>
+                {
+                    var task = s as ITask;
+                    string categoryKey = task == null ? null : task.DescriptionKey;
+                    string category = categoryKey == null ? "" : Strings.T(categoryKey);
+                    // 传 key：切换语言后导出的日志，分类标题随当前语言重译。
+                    this.Messages.Add(new MessageItemViewModel(category, e.Level, e.Text, categoryKey));
+                };
+                this.mainTaskManager.TaskCompleted += (object s, TaskCompletedEventArgs e) =>
+                {
+                    OnPropertyChanged("RunButtonText");
+                    OnPropertyChanged("WindowHeader");
+                    if (this.mainTaskManager.WaitCount == 0)
+                    {
+                        this.CompleteRun();
+                    }
+                };
+
+                this.mainTaskManager.RunAsync(ctx);
+            }
+            catch (Exception ex)
             {
+                // 以一条 Critical 日志告知玩家，并复位运行状态，界面恢复可操作。
+                // Category 用无占位符的 FailedTitle；Text 用原始异常信息。
+                this.Messages.Add(new MessageItemViewModel(Strings.T("TaskManager_FailedTitle"),
+                    MessageLevel.Critical, Strings.F("TaskManager_ExecutionFailed", ex.Message), "TaskManager_FailedTitle"));
+                this.IsRunning = false;
                 OnPropertyChanged("RunButtonText");
                 OnPropertyChanged("WindowHeader");
-                if (this.mainTaskManager.WaitCount == 0)
-                {
-                    this.CompleteRun();
-                }
-            };
-
-            this.mainTaskManager.RunAsync(ctx);
+            }
         }
 
         private void CompleteRun()
         {
             this.IsRunning = false;
 
-            // 备份清单落盘 + 保留策略
+            // 备份清单落盘 + 保留策略。单项失败（磁盘满/权限）不应吞掉后面的完成摘要与日志落盘。
             if (this.currentBackup != null)
             {
-                this.currentBackup.SaveManifest();
-                this.lastBackupCount = this.currentBackup.Count;
-                this.lastBackupBatchName = this.currentBackup.BatchName;
-                RestoreService.ApplyRetention(this.basePath, AppConfig.Current.RetentionRuns);
+                try
+                {
+                    this.currentBackup.SaveManifest();
+                    this.lastBackupCount = this.currentBackup.Count;
+                    this.lastBackupBatchName = this.currentBackup.BatchName;
+                }
+                catch (Exception ex)
+                {
+                    this.Messages.Add(new MessageItemViewModel(Strings.T("LogHeader"), MessageLevel.Warning,
+                        "Backup manifest save failed: " + ex.Message, "LogHeader"));
+                }
+                try { RestoreService.ApplyRetention(this.basePath, AppConfig.Current.RetentionRuns); }
+                catch (Exception) { } // 保留策略清理失败不影响主流程
                 this.BackupSummary = this.lastBackupCount > 0
                     ? Strings.F("BackupSummary", this.lastBackupCount, this.lastBackupBatchName)
                     : "";
@@ -247,7 +274,7 @@ namespace MDRegUI.ViewModel
 
             // 完成摘要先入列，再自动落盘，保证日志包含"全部任务已完成"统计行
             this.Messages.Add(new MessageItemViewModel(Strings.T("CompleteTitle"), MessageLevel.Info,
-                Strings.F("CompleteMsg", this.GetCheckedCount())));
+                Strings.F("CompleteMsg", this.GetCheckedCount()), "CompleteTitle"));
 
             // 日志自动落盘（P3）：在摘要写入之后，落盘的日志才完整
             this.AutoSaveLog();
@@ -262,7 +289,7 @@ namespace MDRegUI.ViewModel
             if (dialog.ShowDialog() == true)
             {
                 File.WriteAllText(dialog.FileName, this.BuildLogMarkdown(), new UTF8Encoding(false));
-                this.Messages.Add(new MessageItemViewModel(Strings.T("LogSavedTitle"), MessageLevel.Info, dialog.FileName));
+                this.Messages.Add(new MessageItemViewModel(Strings.T("LogSavedTitle"), MessageLevel.Info, dialog.FileName, "LogSavedTitle"));
             }
         }
 
@@ -321,12 +348,12 @@ namespace MDRegUI.ViewModel
                 {
                     File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(false));
                     this.Messages.Add(new MessageItemViewModel(Strings.T("DiagReportSavedTitle"),
-                        MessageLevel.Info, dialog.FileName));
+                        MessageLevel.Info, dialog.FileName, "DiagReportSavedTitle"));
                 }
                 catch (Exception ex)
                 {
                     this.Messages.Add(new MessageItemViewModel(Strings.T("DiagReportTitle"),
-                        MessageLevel.Error, ex.Message));
+                        MessageLevel.Error, ex.Message, "DiagReportTitle"));
                 }
             }
         }
@@ -341,7 +368,7 @@ namespace MDRegUI.ViewModel
                 File.WriteAllText(Path.Combine(logsDir, name), this.BuildLogMarkdown(), new UTF8Encoding(false));
                 this.autoSavedLogs.Add(name);
                 this.Messages.Add(new MessageItemViewModel(Strings.T("LogHeader"), MessageLevel.Info,
-                    Strings.F("LogAutoSaved", name)));
+                    Strings.F("LogAutoSaved", name), "LogHeader"));
             }
             catch (Exception)
             {

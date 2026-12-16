@@ -35,7 +35,7 @@ edits to adapt the tool — **no source code changes required**.
 | `CnCDDrawDllName` / `CnCDDrawIniName` | Renderer deployment & RemoveZoneIdentifier | None |
 | `ClientVolumeDefault` | ClientVolume rewrite value when invalid (0–1) | None |
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg InstallPath targets | None |
-| `VulnerableAvExes` | FalsePositive file list (`;`-separated, empty items filtered) | None |
+| `VulnerableAvExes` | FalsePositive file list (**comma**-separated, empty items filtered; `;`/`#` are comment markers — do not use as separators; legacy semicolon configs still work) | None |
 | `RetentionRuns` | Restore dialog batch cleanup on startup & after runs | None |
 | Any unknown key | — | **Warned in log** |
 
@@ -97,7 +97,7 @@ CnCDDrawIniName=cnc-ddraw.ini
 ClientVolumeDefault=0.8
 Ra2InstallPathExe=RA2.EXE
 YrInstallPathExe=RA2MD.EXE
-VulnerableAvExes=cncnet5.dll;ares.dll;Phobos.dll;Syringe.exe;Resources/ddraw_dxwnd.dll
+VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxwnd.dll
 
 [Backup]
 RetentionRuns=0

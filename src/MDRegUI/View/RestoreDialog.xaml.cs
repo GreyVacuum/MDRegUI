@@ -84,7 +84,10 @@ namespace MDRegUI.View
         private sealed class BatchViewModel : INotifyPropertyChanged
         {
             public string Header; // 分组 key：批次目录名（保持原样，用于分组匹配）
-            public List<RestoreItemViewModel> Items;
+            // 关键修复：XAML 用 {Binding Items} 绑定分组子项。WPF 绑定引擎只解析 CLR 属性，
+            // 之前声明为字段导致绑定静默失败、分组子项根本不渲染。改为可写属性，
+            // 保留对象初始化器 `new BatchViewModel { Items = ... }` 的写法与 foreach 遍历。
+            public List<RestoreItemViewModel> Items { get; set; }
 
             // P4：批次头显示文案，用上已定义却未使用的 RestoreBatchHeader（三语）。
             // 保留 Header 纯作 key，显示走 DisplayHeader，避免破坏 b.Header == item.BatchName 的分组匹配。

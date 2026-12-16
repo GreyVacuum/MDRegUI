@@ -9,10 +9,17 @@ namespace MDRegUI.ViewModel
     public sealed class MessageItemViewModel : Mvvm.ObservableObject
     {
         private string category;
+        private string categoryKey;   // 若提供，Category 随语言切换动态重译（导出日志标题用）
         private MessageLevel level;
         private string text;
 
-        public string Category { get { return this.category; } set { this.SetProperty(ref this.category, value, "Category"); } }
+        // 有 categoryKey 时按当前语言实时翻译，保证切换语言后导出的日志标题同步更新；
+        // 无 key 时返回原文（动态文本 / 文件路径等无法用单一 key 表示的内容）。
+        public string Category
+        {
+            get { return this.categoryKey != null ? Strings.T(this.categoryKey) : this.category; }
+            set { this.SetProperty(ref this.category, value, "Category"); }
+        }
         public MessageLevel Level
         {
             get { return this.level; }
@@ -21,8 +28,13 @@ namespace MDRegUI.ViewModel
         public string Text { get { return this.text; } set { this.SetProperty(ref this.text, value, "Text"); } }
 
         public MessageItemViewModel(string category, MessageLevel level, string text)
+            : this(category, level, text, null) { }
+
+        /// <summary>categoryKey 非空时，Category 显示随语言切换而更新。</summary>
+        public MessageItemViewModel(string category, MessageLevel level, string text, string categoryKey)
         {
             this.category = category;
+            this.categoryKey = categoryKey;
             this.level = level;
             this.text = text;
         }
@@ -81,9 +93,17 @@ namespace MDRegUI.ViewModel
     {
         public TaskGroup Group { get; private set; }
         public string Header { get { return Strings.T(TaskCatalog.GroupHeaderKey(this.Group)); } }
-        public readonly List<TaskCheckItem> Items = new List<TaskCheckItem>();
 
-        public TaskGroupViewModel(TaskGroup group) { this.Group = group; }
+        // 关键修复：XAML 用 {Binding Items} 绑定本组子项。WPF 绑定引擎只解析 CLR 属性，
+        // 之前声明为字段导致绑定静默失败、子项列表根本不渲染（"子项无法勾选"的直接原因）。
+        // 改为只读集合属性：getter 暴露同一实例，构造函数里照常 Add，绑定即可正常工作。
+        public List<TaskCheckItem> Items { get; private set; }
+
+        public TaskGroupViewModel(TaskGroup group)
+        {
+            this.Group = group;
+            this.Items = new List<TaskCheckItem>();
+        }
 
         public bool? IsAllChecked
         {
