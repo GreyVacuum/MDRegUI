@@ -13,6 +13,7 @@ obj/
 # 注意：用前导 / 只忽略仓库根的运行期目录，避免误伤源码目录 src/MDRegUI/Backup/
 /Backup/
 /Logs/
+/RegDatas/
 MDRegUI.ini
 
 # 系统 / 编辑器杂项

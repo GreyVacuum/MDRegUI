@@ -55,10 +55,11 @@ namespace MDRegUI.Config
 
         // ---- [Backup] ----
         public int RetentionRuns = 0;
-        // 备份批次根目录 / 日志目录。默认与源码内置一致（相对 exe 目录的 Backup / Logs）。
+        // 备份批次根目录 / 日志目录。默认收拢到 exe 目录下的 RegDatas\Backup 与 RegDatas\Logs。
         // 可填相对路径（基于 exe 目录）或绝对路径；留空/非法时回退默认值。
-        public string BackupDir = "Backup";
-        public string LogDir = "Logs";
+        // 统一用正斜杠：Windows 与 .NET 均支持，避免反斜杠在跨平台/配置文件中的歧义。
+        public string BackupDir = "RegDatas/Backup";
+        public string LogDir = "RegDatas/Logs";
         // 执行任务后是否自动把日志落盘到日志目录。默认 true（保持内置行为）。
         public bool AutoSaveLog = true;
 
@@ -310,13 +311,13 @@ namespace MDRegUI.Config
         /// </summary>
         public string ResolveBackupRoot(string basePath)
         {
-            return ResolveDir(basePath, BackupDir, "Backup");
+            return ResolveDir(basePath, BackupDir, "RegDatas/Backup");
         }
 
-        /// <summary>解析日志目录：配置为空/非法时回退 basePath\Logs。</summary>
+        /// <summary>解析日志目录：配置为空/非法时回退 basePath/RegDatas/Logs。</summary>
         public string ResolveLogDir(string basePath)
         {
-            return ResolveDir(basePath, LogDir, "Logs");
+            return ResolveDir(basePath, LogDir, "RegDatas/Logs");
         }
 
         private static string ResolveDir(string basePath, string configured, string fallbackName)

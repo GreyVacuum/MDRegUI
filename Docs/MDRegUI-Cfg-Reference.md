@@ -33,8 +33,8 @@
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg 的 InstallPath 目标 | 无 |
 | `VulnerableAvExes` | FalsePositive 文件列表（**逗号**分隔，空项会被过滤；`;`/`#` 是注释符勿作分隔，旧版分号配置仍兼容） | 无 |
 | `RetentionRuns` | 还原对话框在启动及每次执行后的批次清理 | 无 |
-| `BackupDir` | 备份批次根目录（相对 exe 目录或绝对路径；空/非法回退 `Backup`） | `Backup` |
-| `LogDir` | 日志目录（相对 exe 目录或绝对路径；空/非法回退 `Logs`） | `Logs` |
+| `BackupDir` | 备份批次根目录（相对 exe 目录或绝对路径；空/非法回退 `RegDatas/Backup`） | `RegDatas/Backup` |
+| `LogDir` | 日志目录（相对 exe 目录或绝对路径；空/非法回退 `RegDatas/Logs`） | `RegDatas/Logs` |
 | `AutoSaveLog` | 每次执行任务后是否自动保存日志到 `LogDir`；界面底部复选框可切换并优先生效 | `true` |
 | 任何未知键 | — | **在日志中告警** |
 
@@ -100,8 +100,8 @@ VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxw
 
 [Backup]
 RetentionRuns=0
-BackupDir=Backup
-LogDir=Logs
+BackupDir=RegDatas/Backup
+LogDir=RegDatas/Logs
 AutoSaveLog=true
 ```
 
@@ -109,7 +109,7 @@ AutoSaveLog=true
 
 - **`[Tasks]` 仅设置首次启动的默认值**。玩家一旦改动勾选，其选择会存入 `MDRegUI.ini` 并优先生效。删除 `MDRegUI.ini` 即可重新应用 cfg 默认值。
 - **`RetentionRuns`**：`0` 表示永久保留所有备份批次；`N` 表示只保留最新的 N 个执行批次。
-- **`BackupDir` / `LogDir`**：可把备份批次与日志改到其它目录（相对路径基于 exe 所在目录，也可用绝对路径）。留空或非法时回退默认的 `Backup` / `Logs`。改动后旧的备份/日志仍在原目录——还原对话框只读取当前 `BackupDir` 指向的目录，切目录前请确认旧备份已迁移或不再需要。**注意**：这两项目录由玩家自行管理，程序不会在切换时迁移已有数据。
+- **`BackupDir` / `LogDir`**：默认把备份与日志统一收进 exe 目录下的 `RegDatas\Backup\` 与 `RegDatas\Logs\`（一个 RegDatas 文件夹管两类数据）。可改为其它目录（相对路径基于 exe 目录，也可用绝对路径），留空/非法回退默认。**升级注意**：新版本只使用新的 RegDatas 目录，不会迁移根目录旧的 `Backup\` / `Logs\`（旧目录原样保留，可自行处理）；切换自定义目录时同样不迁移数据。
 - **`AutoSaveLog`**：`true`（默认）表示每次执行后自动把日志写入 `LogDir`；改为 `false` 则不自动落盘。主窗口底部有"执行后自动保存日志"复选框可随时切换，手选结果记入 `MDRegUI.ini` 并**优先于**此默认值。关闭自动保存不影响"保存日志"按钮的手动导出。
 - **备份语义**：每个修改类任务在改动前，都会把涉及的原始注册表值 / 文件 / 防火墙规则 / Defender 排除项是否存在快照到 `Backup\<批次>\`。还原 = 写回原始状态；原本不存在的值 / 文件 / 排除项在还原时会被删除。还原前会先对当前状态再次快照，因此还原操作本身也可撤销。
 - **`DefenderExclusion` 任务**：把游戏目录加入 Windows Defender 排除项，防止 `gamemd.exe` / dll 被误报隔离。走官方 PowerShell cmdlet（`Add-MpPreference -ExclusionPath`），兼容 Defender 篡改防护，不直接写注册表；若 cmdlet 不可用或被策略拦截，只告警不影响其它任务。该任务可还原：原本不在排除列表的目录在还原时会被移除；原本已存在的（玩家自己的设置）保持不变。界面另有"导出诊断报告"按钮，重跑全部只读诊断并生成可分享文本，不修改系统。

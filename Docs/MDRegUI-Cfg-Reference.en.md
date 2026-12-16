@@ -37,8 +37,8 @@ edits to adapt the tool — **no source code changes required**.
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg InstallPath targets | None |
 | `VulnerableAvExes` | FalsePositive file list (**comma**-separated, empty items filtered; `;`/`#` are comment markers — do not use as separators; legacy semicolon configs still work) | None |
 | `RetentionRuns` | Restore dialog batch cleanup on startup & after runs | None |
-| `BackupDir` | Backup batch root directory (relative to exe dir or absolute; empty/invalid falls back to `Backup`) | `Backup` |
-| `LogDir` | Log directory (relative to exe dir or absolute; empty/invalid falls back to `Logs`) | `Logs` |
+| `BackupDir` | Backup batch root directory (relative to exe dir or absolute; empty/invalid falls back to `RegDatas/Backup`) | `RegDatas/Backup` |
+| `LogDir` | Log directory (relative to exe dir or absolute; empty/invalid falls back to `RegDatas/Logs`) | `RegDatas/Logs` |
 | `AutoSaveLog` | Whether to auto-save the log to `LogDir` after each run; the bottom-of-window checkbox can toggle this and takes precedence | `true` |
 | Any unknown key | — | **Warned in log** |
 
@@ -104,8 +104,8 @@ VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxw
 
 [Backup]
 RetentionRuns=0
-BackupDir=Backup
-LogDir=Logs
+BackupDir=RegDatas/Backup
+LogDir=RegDatas/Logs
 AutoSaveLog=true
 ```
 
@@ -116,13 +116,13 @@ AutoSaveLog=true
   cfg defaults.
 - **`RetentionRuns`**: `0` keeps every backup batch forever; `N` keeps only the
   newest N run batches.
-- **`BackupDir` / `LogDir`**: relocate backup batches and logs to another folder
-  (relative paths are based on the exe directory; absolute paths also work).
-  Empty or invalid values fall back to `Backup` / `Logs`. Existing data is NOT
-  migrated when you change these — the restore dialog only reads the current
-  `BackupDir`, so make sure old backups are moved or no longer needed before
-  switching. These directories are player-managed; the program never migrates
-  them automatically.
+- **`BackupDir` / `LogDir`**: by default both kinds of data are gathered under
+  one folder next to the exe: `RegDatas\Backup\` and `RegDatas\Logs\`. They can be
+  relocated (relative paths are based on the exe directory; absolute paths also
+  work); empty or invalid values fall back to those defaults. **Upgrade note**:
+  the new version only uses the RegDatas directory; old root-level `Backup\` /
+  `Logs\` are left untouched (not migrated) — handle them yourself if needed.
+  Switching to a custom directory likewise does not migrate data.
 - **`AutoSaveLog`**: `true` (default) auto-writes the log to `LogDir` after each
   run; `false` disables auto-saving. The main window has an "auto-save log after
   each run" checkbox at the bottom; a manual choice is stored in `MDRegUI.ini`
