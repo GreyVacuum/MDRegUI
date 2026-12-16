@@ -76,7 +76,7 @@ namespace MDRegUI.Localization
             // ---- UI ----
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — MD Registry Tool" },
-            { "AppSubtitle", "Based on Mo3RegUI (GPLv3) · v1.0.7" },
+            { "AppSubtitle", "Based on Mo3RegUI (GPLv3) · v1.0.0" },
             { "AuthorDisplay", "Author: SadPencil / GreyVacuum" },
             { "TaskListHeader", "Task list ({0} items)" },
             { "GroupDiagnostics", "System diagnostics (read-only)" },
@@ -237,7 +237,7 @@ namespace MDRegUI.Localization
             { "Backup_Desc_ClientIni", "Client config value" },
             { "Backup_Desc_GameFile", "Game file" },
             { "Restore_Msg_Changed", "Changed: {0} → {1}" },
-            // ---- v1.0.3 新增 ----
+            // ---- 任务/诊断补充 ----
             { "Task_DefenderExclusion", "Defender exclusions (gamemd / game folder)" },
             { "BtnDiag", "Export diagnostics" },
             { "BtnCleanup", "Clean up" },
@@ -263,7 +263,7 @@ namespace MDRegUI.Localization
             { "DefenderExclusionTask_Failed", "Could not add Defender exclusion (PowerShell/cmdlet unavailable or blocked by policy): {0}. The game still works, only the exclusion was not added." },
             { "Backup_DefenderExclusion", "Defender exclusion" },
             { "Backup_Desc_DefenderExclusion", "Defender exclusion - game folder" },
-            // ---- v1.0.4 任务描述（悬停可见）----
+            // ---- 任务悬停描述 ----
             { "TaskDesc_BasicInfo", "Does：Reads basic information such as the operating system version, ANSI code page, and physical memory.\nTouches：Only reads system information; does not modify anything.\nRestorable：Read-only task; no restoration needed." },
             { "TaskDesc_RuntimeComponent", "Does：Checks whether the .NET Framework 4.0 and XNA 4.0 runtimes are installed and whether their versions are sufficient.\nTouches：Only reads the registry; does not modify anything.\nRestorable：Read-only task; no restoration needed." },
             { "TaskDesc_EncodingCheck", "Does：Checks whether the system ANSI code page is the Chinese GBK/936, and warns if text may be garbled in a non-Chinese environment.\nTouches：Only reads the system code page; does not modify anything.\nRestorable：Read-only task; no restoration needed." },
@@ -296,7 +296,7 @@ namespace MDRegUI.Localization
         {
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — MD 注册机" },
-            { "AppSubtitle", "基于 Mo3RegUI (GPLv3) · v1.0.7" },
+            { "AppSubtitle", "基于 Mo3RegUI (GPLv3) · v1.0.0" },
             { "AuthorDisplay", "作者：SadPencil / GreyVacuum" },
             { "TaskListHeader", "任务清单（{0} 项）" },
             { "GroupDiagnostics", "系统诊断（只读）" },
@@ -453,7 +453,7 @@ namespace MDRegUI.Localization
             { "Backup_Desc_ClientIni", "客户端配置值" },
             { "Backup_Desc_GameFile", "游戏文件" },
             { "Restore_Msg_Changed", "已改为 {0} → 勾选后改回 {1}" },
-            // ---- v1.0.3 新增 ----
+            // ---- 任务/诊断补充 ----
             { "Task_DefenderExclusion", "Defender 排除项（游戏目录防误杀）" },
             { "BtnDiag", "导出诊断报告" },
             { "BtnCleanup", "清理备份" },
@@ -479,7 +479,7 @@ namespace MDRegUI.Localization
             { "DefenderExclusionTask_Failed", "无法添加 Defender 排除项（PowerShell/cmdlet 不可用或被策略拦截）：{0}。游戏仍可运行，只是未添加该排除。" },
             { "Backup_DefenderExclusion", "Defender 排除项" },
             { "Backup_Desc_DefenderExclusion", "Defender 排除项 - 游戏目录" },
-            // ---- v1.0.4 任务描述（悬停可见）----
+            // ---- 任务悬停描述 ----
             { "TaskDesc_BasicInfo", "做什么：读取操作系统版本、ANSI 代码页与物理内存等基本信息。\n改哪里：仅读取系统信息，不修改任何内容。\n可否还原：只读任务，无需还原。" },
             { "TaskDesc_RuntimeComponent", "做什么：检查 .NET Framework 4.0 与 XNA 4.0 运行库是否已安装及版本是否足够。\n改哪里：仅读取注册表，不修改任何内容。\n可否还原：只读任务，无需还原。" },
             { "TaskDesc_EncodingCheck", "做什么：检查系统 ANSI 代码页是否为中文 GBK/936，非中文环境可能乱码时给出提示。\n改哪里：仅读取系统代码页，不修改任何内容。\n可否还原：只读任务，无需还原。" },
@@ -512,7 +512,7 @@ namespace MDRegUI.Localization
         {
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — MD 註冊機" },
-            { "AppSubtitle", "基於 Mo3RegUI (GPLv3) · v1.0.7" },
+            { "AppSubtitle", "基於 Mo3RegUI (GPLv3) · v1.0.0" },
             { "AuthorDisplay", "作者：SadPencil / GreyVacuum" },
             { "TaskListHeader", "任務清單（{0} 項）" },
             { "GroupDiagnostics", "系統診斷（唯讀）" },
@@ -669,7 +669,7 @@ namespace MDRegUI.Localization
             { "Backup_Desc_ClientIni", "用戶端設定值" },
             { "Backup_Desc_GameFile", "遊戲檔案" },
             { "Restore_Msg_Changed", "已改為 {0} → 勾選後改回 {1}" },
-            // ---- v1.0.3 新增 ----
+            // ---- 任务/诊断补充 ----
             { "Task_DefenderExclusion", "Defender 排除項目（遊戲目錄防誤殺）" },
             { "BtnDiag", "匯出診斷報告" },
             { "BtnCleanup", "清理備份" },
@@ -695,7 +695,7 @@ namespace MDRegUI.Localization
             { "DefenderExclusionTask_Failed", "無法新增 Defender 排除項目（PowerShell/cmdlet 不可用或被原則封鎖）：{0}。遊戲仍可執行，只是未新增該排除。" },
             { "Backup_DefenderExclusion", "Defender 排除項目" },
             { "Backup_Desc_DefenderExclusion", "Defender 排除項目 - 遊戲目錄" },
-            // ---- v1.0.4 任务描述（悬停可见）----
+            // ---- 任务悬停描述 ----
             { "TaskDesc_BasicInfo", "做什麼：讀取作業系統版本、ANSI 字碼頁與實體記憶體等基本資訊。\n改哪裡：僅讀取系統資訊，不修改任何內容。\n可否還原：唯讀工作，無需還原。" },
             { "TaskDesc_RuntimeComponent", "做什麼：檢查 .NET Framework 4.0 與 XNA 4.0 執行階段是否已安裝及版本是否足夠。\n改哪裡：僅讀取登錄檔，不修改任何內容。\n可否還原：唯讀工作，無需還原。" },
             { "TaskDesc_EncodingCheck", "做什麼：檢查系統 ANSI 字碼頁是否為中文 GBK/936，若在非中文環境可能出現亂碼則給予提示。\n改哪裡：僅讀取系統字碼頁，不修改任何內容。\n可否還原：唯讀工作，無需還原。" },
@@ -728,7 +728,7 @@ namespace MDRegUI.Localization
         {
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — утилита реестра MD" },
-            { "AppSubtitle", "Основано на Mo3RegUI (GPLv3) · v1.0.7" },
+            { "AppSubtitle", "Основано на Mo3RegUI (GPLv3) · v1.0.0" },
             { "AuthorDisplay", "Автор: SadPencil / GreyVacuum" },
             { "TaskListHeader", "Список задач ({0} шт.)" },
             { "GroupDiagnostics", "Диагностика системы (только чтение)" },
@@ -906,7 +906,7 @@ namespace MDRegUI.Localization
             { "DefenderExclusionTask_Failed", "Не удалось добавить исключение Defender (PowerShell/cmdlet недоступен или заблокирован политикой): {0}. Игра по-прежнему работает, исключение просто не было добавлено." },
             { "Backup_DefenderExclusion", "Исключение Defender" },
             { "Backup_Desc_DefenderExclusion", "Исключение Defender — папка игры" },
-            // ---- v1.0.4 任务描述（悬停可见）----
+            // ---- 任务悬停描述 ----
             { "TaskDesc_BasicInfo", "Что делает：Считывает базовую информацию, такую как версия операционной системы, страница кодировки ANSI и объём физической памяти.\nИзменяет：Только считывает системную информацию, ничего не изменяет.\nВосстановление：Задача только для чтения; восстановление не требуется." },
             { "TaskDesc_RuntimeComponent", "Что делает：Проверяет, установлены ли среды выполнения .NET Framework 4.0 и XNA 4.0 и достаточно ли их версии.\nИзменяет：Только считывает реестр, ничего не изменяет.\nВосстановление：Задача только для чтения; восстановление не требуется." },
             { "TaskDesc_EncodingCheck", "Что делает：Проверяет, является ли страница кодировки ANSI системы китайской GBK/936, и выдаёт предупреждение, если в некитайской среде возможны искажения символов.\nИзменяет：Только считывает страницу кодировки системы, ничего не изменяет.\nВосстановление：Задача только для чтения; восстановление не требуется." },
