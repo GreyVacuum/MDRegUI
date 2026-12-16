@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using MDRegUI.Infrastructure;
 
 namespace MDRegUI.Config
@@ -68,7 +69,22 @@ namespace MDRegUI.Config
                 return;
             }
 
-            var ini = IniDocument.Parse(IniDocument.ReadFile(path));
+            // 用编码探测重载：玩家用记事本把 cfg 存成 ANSI/GBK 时，中文 GameName /
+            // 自定义图片路径不再变成 U+FFFD 乱码。cfg 只读不写回，无副作用。
+            // 读取失败（文件被占用 / 权限不足 / 磁盘错误）不得冒泡导致启动崩溃，
+            // 记一条警告后回退全部内置默认值。
+            IniDocument ini;
+            try
+            {
+                Encoding detected;
+                ini = IniDocument.Parse(IniDocument.ReadFile(path, out detected), detected);
+            }
+            catch (Exception ex)
+            {
+                cfg.Warnings.Add("MDRegUI.cfg could not be read (" + ex.Message + "); using built-in defaults.");
+                Current = cfg;
+                return;
+            }
             var known = BuildKnownKeys();
 
             foreach (var section in ini.GetAllSections())
@@ -185,10 +201,12 @@ namespace MDRegUI.Config
                             case "ra2installpathexe": Ra2InstallPathExe = v; break;
                             case "yrinstallpathexe": YrInstallPathExe = v; break;
                             case "vulnerableavexes":
-                                // 列表值用原始 value：列表项可能写成 "a.dll ; b.dll"（分号前有空格），
-                                // 若经 StripInlineComment 会把后半段误当行尾注释丢弃，导致漏检文件。
+                                // 列表值用原始 value 按 ';' 拆分，保留 "a.dll; b.dll" 这类紧凑列表。
+                                // 但对每一项再剥离"空白+;/#"行尾注释，否则写成
+                                //   VulnerableAvExes=cncnet5.dll;ares.dll ; 我的注释
+                                // 时，"我的注释"会被当成必备文件名，导致误报"文件缺失"。
                                 VulnerableAvExes = value.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
-                                    .Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+                                    .Select(s => StripInlineComment(s)).Where(s => s.Length > 0).ToList();
                                 break;
                         }
                         break;

@@ -39,13 +39,22 @@ namespace MDRegUI.View
             }
             public bool CanRestore { get { return !this.Item.IsIdentical; } }
             public bool IsVisible { get { return true; } }
-            public string StatusText { get { return this.Item.IsIdentical ? Strings.T("RestoreStatusSame") : Strings.T("RestoreStatusDiff"); } }
+            public string StatusText
+            {
+                get
+                {
+                    if (this.Item.Original == "READ_ERROR") { return Strings.T("RestoreOriginalReadError"); }
+                    return this.Item.IsIdentical ? Strings.T("RestoreStatusSame") : Strings.T("RestoreStatusDiff");
+                }
+            }
 
             public string OriginalSummary
             {
                 get
                 {
                     if (this.Item.Original == "NOT_PRESENT") { return Strings.T("RestoreOriginalAbsent"); }
+                    if (this.Item.Original == "EXISTS") { return Strings.T("RestoreOriginalExists"); }
+                    if (this.Item.Original == "READ_ERROR") { return Strings.T("RestoreOriginalReadError"); }
                     string v = this.Item.Original.Replace("\n", " | ");
                     return v.Length > 80 ? v.Substring(0, 80) + "…" : v;
                 }
@@ -187,9 +196,15 @@ namespace MDRegUI.View
             var selected = this.AllItems().Where(i => i.Selected && i.CanRestore).Select(i => i.Item).ToList();
             if (selected.Count == 0) { this.DialogResult = false; return; }
 
-            int restored = RestoreService.Restore(selected, this.basePath);
-            MessageBox.Show(this, Strings.F("RestoreDoneMsg", restored), Strings.T("RestoreDoneTitle"),
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            List<string> failed;
+            int restored = RestoreService.Restore(selected, this.basePath, out failed);
+            // 失败项落盘到 Logs\，避免"已还原 N 项"虚报掩盖问题；玩家可凭日志求助。
+            if (failed.Count > 0) { WriteFailedLog(failed); }
+            string doneText = failed.Count > 0
+                ? Strings.F("RestoreDoneWithFail", restored, failed.Count)
+                : Strings.F("RestoreDoneMsg", restored);
+            MessageBoxImage icon = failed.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information;
+            MessageBox.Show(this, doneText, Strings.T("RestoreDoneTitle"), MessageBoxButton.OK, icon);
 
             // 刷新各项状态
             var vmByItem = new Dictionary<RestoreItem, RestoreItemViewModel>();
@@ -216,6 +231,23 @@ namespace MDRegUI.View
             this.LstBatches.ItemsSource = null;
             this.LstBatches.ItemsSource = this.batches;
             this.UpdateRestoreCount();
+        }
+
+        private void WriteFailedLog(List<string> failed)
+        {
+            try
+            {
+                string logsDir = System.IO.Path.Combine(this.basePath, "Logs");
+                System.IO.Directory.CreateDirectory(logsDir);
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                string path = System.IO.Path.Combine(logsDir, "MDRegUI-RestoreFailed-" + stamp + ".md");
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine("# " + Strings.T("RestoreFailedListTitle"));
+                sb.AppendLine();
+                foreach (string f in failed) { sb.AppendLine("- " + f); }
+                System.IO.File.WriteAllText(path, sb.ToString(), new System.Text.UTF8Encoding(false));
+            }
+            catch (Exception) { }
         }
 
         private void BtnCancel_Click(object sender, RoutedEventArgs e)

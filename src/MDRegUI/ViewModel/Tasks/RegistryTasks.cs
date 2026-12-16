@@ -267,8 +267,11 @@ namespace MDRegUI.ViewModel.Tasks
                     Strings.T("Backup_Desc_ProcessMitigation"));
 
                 int exitCode; string stdOut, stdErr;
+                // 与 DefenderExclusions 一致：显式绕过默认执行策略，否则 Restricted/AllSigned
+                // 策略下 Set-ProcessMitigation 被拦截，命令静默失败却显示"修改完成"。
                 ConsoleCommandManager.RunConsoleCommand("powershell.exe",
-                    "-Command \"Set-ProcessMitigation -Name " + AppConfig.Current.GameExeName + " -Disable ForceRelocateImages\"",
+                    "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Set-ProcessMitigation -Name "
+                        + AppConfig.Current.GameExeName + " -Disable ForceRelocateImages\"",
                     out exitCode, out stdOut, out stdErr);
 
                 if (!string.IsNullOrWhiteSpace(stdOut)) { TaskReporter.Info(this, stdOut.Trim()); }
@@ -279,7 +282,7 @@ namespace MDRegUI.ViewModel.Tasks
             {
                 int exitCode; string stdOut, stdErr;
                 ConsoleCommandManager.RunConsoleCommand("powershell.exe",
-                    "-Command \"((Get-ProcessMitigation -System).ASLR.ForceRelocateImages -eq [Microsoft.Samples.PowerShell.Commands.OPTIONVALUE]::ON) -as [int]\"",
+                    "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"((Get-ProcessMitigation -System).ASLR.ForceRelocateImages -eq [Microsoft.Samples.PowerShell.Commands.OPTIONVALUE]::ON) -as [int]\"",
                     out exitCode, out stdOut, out stdErr);
 
                 if (!string.IsNullOrWhiteSpace(stdErr)) { TaskReporter.Warn(this, stdErr.Trim()); }

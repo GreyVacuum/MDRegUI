@@ -98,8 +98,9 @@ namespace MDRegUI.ViewModel
             }
             set
             {
-                if (value == null) { return; } // 三态灰态时不改动子项
-                bool check = value.Value;
+                // 组头三态框点击已全选(true)时 WPF 回写 null；视为"清除本组全选"，
+                // 否则 UI 灰态与子项数据不同步、随后被 RefreshAllChecked 弹回 true。
+                bool check = value ?? false;
                 foreach (var i in this.Items) { i.IsChecked = check; }
                 this.OnPropertyChanged("IsAllChecked");
             }

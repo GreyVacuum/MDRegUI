@@ -179,6 +179,17 @@ Verification: 158×4 dictionary keys aligned with zero placeholder drift; 27 sou
 
 Verification: 181×4 dictionary keys aligned; 27 source files parse cleanly under C# 7.3.
 
+## Human-factor maintenance in v1.0.5 (2026-12-16)
+
+This round reviewed the tool from a "real user" perspective, focusing on execution stability, data safety, and clarity. Mostly internal robustness fixes; the UI layout is structurally unchanged.
+
+- **More stable execution**: external commands (netsh / powershell) now get a 30-second timeout with process-tree termination, so a blocked policy or antivirus scan no longer hangs forever; the process-mitigation task adds `-NoProfile -ExecutionPolicy Bypass` so it no longer silently fails yet reports success; the QRes read-only check opens files read-only + shared, so it works while the game is running.
+- **Data safety**: a failed registry snapshot read is no longer misrecorded as "not present" — restore skips it with a warning, preventing accidental deletion of the user's original value (new READ_ERROR semantic); file snapshots are taken inside the shared lock, avoiding a half-written copy under concurrency; "N items restored" counts only successful items, failures are written to `Logs\MDRegUI-RestoreFailed-*.md` and clearly flagged in the dialog; English EXISTS / read-failure restore labels are localized in all four languages.
+- **Clearer**: the config-warning log header now correctly shows "Configuration check (N warnings)"; Chinese INI files are detected by BOM → strict UTF-8 → system ANSI (GBK) and written back in the original encoding, so no more mojibake; trailing comments in the false-positive list (VulnerableAvExes) are no longer treated as filenames; a cfg read failure now records a warning + falls back to defaults instead of crashing at startup.
+- Four dictionaries gain 6 keys (restore-failure / READ_ERROR related), all aligned at 185 keys per language; version unified to v1.0.5.
+
+Verification: 27 source files parse cleanly under C# 7.3; four languages aligned at 185 keys with matching placeholders; encoding strategy lossless round-trip in 5 cases; all changed method signatures cross-checked against call sites.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

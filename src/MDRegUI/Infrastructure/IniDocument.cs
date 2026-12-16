@@ -49,6 +49,9 @@ namespace MDRegUI.Infrastructure
         private Dictionary<string, Section> Sections = new Dictionary<string, Section>(StringComparer.OrdinalIgnoreCase);
         private Section CurrentSection;
 
+        /// <summary>读取该文件时探测到的编码；EditIniFile 依此原编码写回，避免中文 ini 乱码。</summary>
+        public Encoding SourceEncoding { get; private set; }
+
         public string this[string section, string key]
         {
             get
@@ -93,7 +96,14 @@ namespace MDRegUI.Infrastructure
 
         public static IniDocument Parse(string text)
         {
+            return Parse(text, null);
+        }
+
+        /// <summary>解析文本，并记录其来源编码以供原编码写回。</summary>
+        public static IniDocument Parse(string text, Encoding sourceEncoding)
+        {
             var doc = new IniDocument();
+            doc.SourceEncoding = sourceEncoding;
             foreach (string raw in text.Replace("\r\n", "\n").Split('\n'))
             {
                 string line = raw;
@@ -177,15 +187,59 @@ namespace MDRegUI.Infrastructure
             return string.Join("\n", output) + "\n";
         }
 
+        /// <summary>
+        /// 兼容旧签名：仅返回解码后的文本（调用方若不写回可沿用）。
+        /// </summary>
         public static string ReadFile(string path)
         {
-            // 与上游一致：按 UTF-8（无 BOM 也接受）读取
-            return File.ReadAllText(path, new UTF8Encoding(false));
+            Encoding ignored;
+            return ReadFile(path, out ignored);
+        }
+
+        /// <summary>
+        /// 按文件真实编码读取，并返回所用编码供原编码写回。
+        /// 策略（保守，优先不破坏既有 UTF-8 文件）：
+        ///   1) 带 UTF-8 BOM → UTF-8(带 BOM)；
+        ///   2) 字节序列是合法 UTF-8（含纯 ASCII）→ UTF-8(无 BOM)；
+        ///   3) 否则按系统 ANSI 代码页（中文 Windows 即 GBK/936）读取。
+        /// 中文玩家用记事本把 ini 存成 ANSI/GBK 时，旧实现按 UTF-8 读会得到 U+FFFD
+        /// 并有损写回，导致中文名/注释不可逆乱码；此策略可避免该问题。
+        /// </summary>
+        public static string ReadFile(string path, out Encoding encoding)
+        {
+            byte[] bytes = File.ReadAllBytes(path);
+            // 1) UTF-8 BOM
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            {
+                encoding = new UTF8Encoding(true);
+                return encoding.GetString(bytes, 3, bytes.Length - 3);
+            }
+            // 2) 严格 UTF-8 校验：非法字节序列会抛 DecoderFallbackException
+            var strictUtf8 = new UTF8Encoding(false, true);
+            try
+            {
+                string text = strictUtf8.GetString(bytes);
+                encoding = new UTF8Encoding(false);
+                return text;
+            }
+            catch (DecoderFallbackException)
+            {
+                // 3) 回退系统 ANSI 代码页（中文系统=GBK）。失败时退回默认编码。
+                try { encoding = Encoding.GetEncoding(0); }
+                catch (Exception) { encoding = Encoding.Default; }
+                return encoding.GetString(bytes);
+            }
         }
 
         public static void WriteFile(string path, string content)
         {
             File.WriteAllText(path, content, new UTF8Encoding(false));
+        }
+
+        /// <summary>按指定编码写回；encoding 为 null 时沿用无 BOM UTF-8。</summary>
+        public static void WriteFile(string path, string content, Encoding encoding)
+        {
+            File.WriteAllText(path, content, encoding ?? new UTF8Encoding(false));
         }
     }
 
@@ -196,15 +250,20 @@ namespace MDRegUI.Infrastructure
     {
         public static void ReadIniFile(string filename, Action<IniDocument> readAction)
         {
-            var ini = IniDocument.Parse(IniDocument.ReadFile(filename));
+            Encoding encoding;
+            string text = IniDocument.ReadFile(filename, out encoding);
+            var ini = IniDocument.Parse(text, encoding);
             readAction(ini);
         }
 
         public static void EditIniFile(string filename, Action<IniDocument> editAction)
         {
-            var ini = IniDocument.Parse(IniDocument.ReadFile(filename));
+            Encoding encoding;
+            string text = IniDocument.ReadFile(filename, out encoding);
+            var ini = IniDocument.Parse(text, encoding);
             editAction(ini);
-            IniDocument.WriteFile(filename, ini.ToString());
+            // 按读取时的原编码写回：GBK 文件不会被改成 UTF-8 而令中文内容乱码。
+            IniDocument.WriteFile(filename, ini.ToString(), encoding);
         }
     }
 }

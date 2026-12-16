@@ -118,6 +118,9 @@ namespace MDRegUI.Backup
             {
                 if (item.Kind == BackupKind.RegistryValue)
                 {
+                    // 快照时读取失败的值没有可信原值可还原。视为"无需还原"置灰，
+                    // 让用户在界面上既看不到误删风险、也无法勾选它执行危险操作。
+                    if (item.Original == "READ_ERROR") { return true; }
                     string hive = item.Target.Substring(0, item.Target.IndexOf("::", StringComparison.Ordinal));
                     string keyPath = item.Target.Substring(item.Target.IndexOf("::", StringComparison.Ordinal) + 2);
                     using (RegistryKey key = OpenReadOnly(hive, keyPath))
@@ -157,26 +160,30 @@ namespace MDRegUI.Backup
             return false;
         }
 
-        /// <summary>执行还原：先快照当前状态（可撤销），再逐项回写。</summary>
-        public static int Restore(List<RestoreItem> selected, string basePath)
+        /// <summary>执行还原：先快照当前状态（可撤销），再逐项回写。failedItems 返回未能还原的项描述。</summary>
+        public static int Restore(List<RestoreItem> selected, string basePath, out List<string> failedItems)
         {
             // 还原前的撤销快照
             var undoStore = BackupStore.StartNew(basePath);
             int restored = 0;
+            failedItems = new List<string>();
 
             foreach (var item in selected)
             {
+                bool succeeded = false;
                 try
                 {
                     if (item.Kind == BackupKind.RegistryValue)
                     {
+                        // 双保险：即便该项被外部强制传入，也绝不对无可信原值的快照执行删除/回写。
+                        if (item.Original == "READ_ERROR") { continue; }
                         string hive = item.Target.Substring(0, item.Target.IndexOf("::", StringComparison.Ordinal));
                         string keyPath = item.Target.Substring(item.Target.IndexOf("::", StringComparison.Ordinal) + 2);
                         undoStore.SnapshotRegistryValue("Restore", hive, keyPath, item.ValueName, item.Description);
 
                         using (RegistryKey key = OpenWritable(hive, keyPath))
                         {
-                            if (key == null) { continue; }
+                            if (key == null) { failedItems.Add(item.Description + " · " + item.Target); continue; }
                             if (item.Original == "NOT_PRESENT")
                             {
                                 key.DeleteValue(item.ValueName, false);
@@ -186,7 +193,7 @@ namespace MDRegUI.Backup
                                 SetRegistryValue(key, item.ValueName, DecodeMultiline(item.Original), item.KindText);
                             }
                         }
-                        restored++;
+                        succeeded = true;
                     }
                     else if (item.Kind == BackupKind.File)
                     {
@@ -194,18 +201,21 @@ namespace MDRegUI.Backup
                         if (item.Original == "NOT_PRESENT")
                         {
                             if (File.Exists(item.Target)) { File.Delete(item.Target); }
+                            succeeded = true;
                         }
                         else
                         {
                             string bakPath = Path.Combine(item.BatchDir, item.FileRef.Replace('/', '\\'));
+                            // 备份副本丢失/被保留策略清理：不能复制，更不能再报"已还原"。
                             if (File.Exists(bakPath))
                             {
                                 var info = new FileInfo(item.Target);
                                 if (info.Exists && info.IsReadOnly) { info.IsReadOnly = false; }
                                 File.Copy(bakPath, item.Target, true);
+                                succeeded = true;
                             }
+                            else { failedItems.Add(item.Description + " · " + item.Target); }
                         }
-                        restored++;
                     }
                     else if (item.Kind == BackupKind.FirewallRule)
                     {
@@ -218,10 +228,13 @@ namespace MDRegUI.Backup
                         // 防火墙规则不做撤销快照：清单无 program/direction，无法据此重建规则，
                         // 强行记录 EXISTS 只会让撤销批次里出现一条无法生效的死记录。
                         // 恢复方式：重新运行防火墙设置任务。
+                        int exitCode;
+                        string so, se;
                         ConsoleCommandManager.RunConsoleCommand("cmd.exe",
                             "/c \"chcp 65001 > NUL && netsh advfirewall firewall delete rule name=\\\"" + item.Target + "\\\"\"",
-                            out _, out _, out _);
-                        restored++;
+                            out exitCode, out so, out se);
+                        succeeded = exitCode == 0;
+                        if (!succeeded) { failedItems.Add(item.Description + " · " + item.Target); }
                     }
                     else if (item.Kind == BackupKind.DefenderExclusion)
                     {
@@ -233,14 +246,16 @@ namespace MDRegUI.Backup
                         // 原本不存在 → 还原=移除工具添加的排除项。
                         // 不做撤销快照：清单只有路径与存在性，移除后若要恢复，重新运行该任务即可。
                         string removeError;
-                        if (DefenderExclusions.Remove(item.Target, out removeError)) { restored++; }
-                        // 失败不计数，避免"已还原 N 项"与实际不符（排除项仍残留）。
+                        succeeded = DefenderExclusions.Remove(item.Target, out removeError);
+                        if (!succeeded) { failedItems.Add(item.Description + " · " + item.Target); }
                     }
                 }
                 catch (Exception)
                 {
                     // 单项失败不中断整批
+                    failedItems.Add(item.Description + " · " + item.Target);
                 }
+                if (succeeded) { restored++; }
             }
 
             undoStore.SaveManifest();

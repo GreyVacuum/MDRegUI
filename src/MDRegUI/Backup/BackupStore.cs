@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using Microsoft.Win32;
+using MDRegUI.Infrastructure;
 using MDRegUI.Localization;
 
 namespace MDRegUI.Backup
@@ -42,6 +43,7 @@ namespace MDRegUI.Backup
         {
             object original = null;
             bool exists = false;
+            bool readError = false;
             RegistryValueKind kind = RegistryValueKind.String;
             try
             {
@@ -60,9 +62,16 @@ namespace MDRegUI.Backup
                     }
                 }
             }
-            catch (Exception) { }
+            catch (Exception)
+            {
+                // 关键：读取失败（权限不足 / 类型异常 / 键被锁）绝不能当成"原本不存在"。
+                // 否则还原时会 DeleteValue 误删玩家原有值，且撤销快照同样读不到，无法回滚。
+                // 记为 READ_ERROR，还原侧跳过删除并给出告警。
+                readError = true;
+            }
 
-            string originalText = exists ? EncodeRegistryValue(original, kind) : "NOT_PRESENT";
+            // 仅"成功读取且值确实为空"才可判定 NOT_PRESENT。
+            string originalText = readError ? "READ_ERROR" : (exists ? EncodeRegistryValue(original, kind) : "NOT_PRESENT");
             lock (this.syncRoot)
             {
                 manifestLines.Add(string.Join("|",
@@ -76,18 +85,18 @@ namespace MDRegUI.Backup
         public void SnapshotFile(string taskId, string filePath, string description)
         {
             string refName = "-";
-            bool exists = File.Exists(filePath);
-            if (exists)
+            bool exists = false;
+            // 与写入方共用同一把文件锁：多个并行任务会修改同一个 RA2MD.ini / cnc-ddraw.ini，
+            // 若快照在锁外 File.Copy，可能正好复制到另一任务 WriteAllText 截断后的空/半截内容，
+            // 使备份本身损坏、还原不干净。先按文件名取共享锁，锁内再做存在性判断与复制。
+            object fileLock = Locks.GetSharedFileLock(filePath);
+            if (fileLock != null)
             {
-                // 文件复制与索引分配整体互斥，避免两个任务拿到同一 fileIndex 相互覆盖 .bak
-                lock (this.syncRoot)
-                {
-                    fileIndex++;
-                    refName = "files\\" + fileIndex.ToString("D4", CultureInfo.InvariantCulture) + "__" + Path.GetFileName(filePath) + ".bak";
-                    string dest = Path.Combine(BatchDir, refName.Replace('\\', '/'));
-                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                    File.Copy(filePath, dest, true);
-                }
+                lock (fileLock) { exists = CopyIntoBatch(filePath, out refName); }
+            }
+            else
+            {
+                exists = CopyIntoBatch(filePath, out refName);
             }
             lock (this.syncRoot)
             {
@@ -95,6 +104,23 @@ namespace MDRegUI.Backup
                     "File", Escape(taskId), Escape(filePath), "-", "-", exists ? "PRESENT" : "NOT_PRESENT", refName, Escape(description)));
                 Count++;
             }
+        }
+
+        /// <summary>在调用方已持有文件共享锁的前提下，把原文件复制进批次目录。返回原文件是否存在。</summary>
+        private bool CopyIntoBatch(string filePath, out string refName)
+        {
+            refName = "-";
+            if (!File.Exists(filePath)) { return false; }
+            // 文件复制与索引分配整体互斥，避免两个任务拿到同一 fileIndex 相互覆盖 .bak
+            lock (this.syncRoot)
+            {
+                fileIndex++;
+                refName = "files\\" + fileIndex.ToString("D4", CultureInfo.InvariantCulture) + "__" + Path.GetFileName(filePath) + ".bak";
+                string dest = Path.Combine(BatchDir, refName.Replace('\\', '/'));
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                File.Copy(filePath, dest, true);
+            }
+            return true;
         }
 
         /// <summary>防火墙规则快照：记录规则执行前是否存在（原本存在→还原时跳过；原本不存在→还原时删除）。</summary>

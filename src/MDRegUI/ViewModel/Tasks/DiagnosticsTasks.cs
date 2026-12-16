@@ -251,7 +251,10 @@ namespace MDRegUI.ViewModel.Tasks
             {
                 try
                 {
-                    using (var file = new System.IO.FileStream(qresPath, System.IO.FileMode.Open))
+                    // 纯只读校验：以只读+共享方式打开，避免索取独占写锁；
+                    // 游戏正在运行占用 qres.dat 时也能完成哈希检查，不会误报失败。
+                    using (var file = new System.IO.FileStream(qresPath, System.IO.FileMode.Open,
+                        System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite))
                     {
                         byte[] digest = hash.ComputeHash(file);
                         if (digest.SequenceEqual(qresOldVersionSha2))

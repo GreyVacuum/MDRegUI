@@ -125,10 +125,13 @@ namespace MDRegUI.ViewModel
         public void ReportConfigWarnings()
         {
             if (AppConfig.Current.Warnings.Count == 0) { return; }
-            this.Messages.Add(new MessageItemViewModel(Strings.F("ConfigWarnHeader", AppConfig.Current.Warnings.Count), MessageLevel.Warning, ""));
+            // 日志列表只绑定 Text，Category 不显示。把统计标题并入首条可见文本，
+            // 否则标题永远不会出现、且会多出一条空白日志行，玩家看不懂这些警告从何而来。
+            string header = Strings.F("ConfigWarnHeader", AppConfig.Current.Warnings.Count);
+            this.Messages.Add(new MessageItemViewModel(header, MessageLevel.Warning, header));
             foreach (string w in AppConfig.Current.Warnings)
             {
-                this.Messages.Add(new MessageItemViewModel(Strings.F("ConfigWarnHeader", AppConfig.Current.Warnings.Count), MessageLevel.Warning, Strings.F("CfgWarnItem", w)));
+                this.Messages.Add(new MessageItemViewModel(header, MessageLevel.Warning, Strings.F("CfgWarnItem", w)));
             }
         }
 
@@ -174,8 +177,10 @@ namespace MDRegUI.ViewModel
             }
             set
             {
-                if (value == null) { return; } // 三态灰态时不改动
-                bool check = value.Value;
+                // 三态框点击已全选(true)时，WPF 会把 IsChecked 置为 null 再回写 setter。
+                // 若此时直接 return，UI 停在灰态而源数据未变，下一次 PropertyChanged 又弹回 true，
+                // 表现为"点一次无反应/状态回弹"。把 null 明确视为"全不选"，UI 与数据始终一致。
+                bool check = value ?? false;
                 foreach (var t in this.Tasks) { t.IsChecked = check; }
                 foreach (var g in this.TaskGroups) { g.RefreshAllChecked(); }
                 this.OnPropertyChanged("IsAllChecked");
