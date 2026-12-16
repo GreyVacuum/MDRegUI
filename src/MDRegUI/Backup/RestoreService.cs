@@ -97,7 +97,9 @@ namespace MDRegUI.Backup
                 BatchName = batchName,
                 BatchDir = batchDir,
                 Kind = parts[0] == "Registry" ? BackupKind.RegistryValue
-                     : parts[0] == "File" ? BackupKind.File : BackupKind.FirewallRule,
+                     : parts[0] == "File" ? BackupKind.File
+                     : parts[0] == "DefenderExclusion" ? BackupKind.DefenderExclusion
+                     : BackupKind.FirewallRule,
                 TaskId = parts[1],
                 Target = parts[2],
                 ValueName = parts[3],
@@ -140,6 +142,15 @@ namespace MDRegUI.Backup
                     // 与备份时状态一致 = 当前存在性与 Original 记录一致
                     bool existsNow = FirewallRuleExists(item.Target);
                     return item.Original == "EXISTS" ? existsNow : !existsNow;
+                }
+                if (item.Kind == BackupKind.DefenderExclusion)
+                {
+                    // 与备份时状态一致 = 当前排除状态与 Original 记录一致。
+                    // 查询失败（Defender 禁用 / cmdlet 缺失）时不能判为"一致"，否则该项被取消勾选，
+                    // 真正该移除的排除项会残留。返回 false 使其保持可勾选，由用户决定。
+                    bool excludedNow; string queryError;
+                    if (!DefenderExclusions.QueryExcluded(item.Target, out excludedNow, out queryError)) { return false; }
+                    return item.Original == "EXISTS" ? excludedNow : !excludedNow;
                 }
             }
             catch (Exception) { }
@@ -211,6 +222,19 @@ namespace MDRegUI.Backup
                             "/c \"chcp 65001 > NUL && netsh advfirewall firewall delete rule name=\\\"" + item.Target + "\\\"\"",
                             out _, out _, out _);
                         restored++;
+                    }
+                    else if (item.Kind == BackupKind.DefenderExclusion)
+                    {
+                        if (item.Original == "EXISTS")
+                        {
+                            // 执行前该目录已在玩家自己的排除列表里，不动
+                            continue;
+                        }
+                        // 原本不存在 → 还原=移除工具添加的排除项。
+                        // 不做撤销快照：清单只有路径与存在性，移除后若要恢复，重新运行该任务即可。
+                        string removeError;
+                        if (DefenderExclusions.Remove(item.Target, out removeError)) { restored++; }
+                        // 失败不计数，避免"已还原 N 项"与实际不符（排除项仍残留）。
                     }
                 }
                 catch (Exception)

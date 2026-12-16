@@ -79,6 +79,7 @@ ForegroundLockTimeout=true
 DDrawDLL=true
 ProcessMitigation=true
 FirewallSetting=true
+DefenderExclusion=true
 XboxGameBar=true
 UserName=true
 Resolution=true
@@ -110,10 +111,21 @@ RetentionRuns=0
 - **`RetentionRuns`**: `0` keeps every backup batch forever; `N` keeps only the
   newest N run batches.
 - **Backup semantics**: every modifying task snapshots the original registry
-  value / file / firewall-rule existence **before** changing anything, into
-  `Backup\<batch>\`. Restore = write back the original state; values/files that
-  did not exist before are deleted on restore. Restoring snapshots the current
-  state first, so restore itself is undoable.
+  value / file / firewall-rule / Defender-exclusion existence **before** changing
+  anything, into `Backup\<batch>\`. Restore = write back the original state;
+  values/files/exclusions that did not exist before are removed on restore.
+  Restoring snapshots the current state first, so restore itself is undoable.
+- **`DefenderExclusion` task**: adds the game folder to Windows Defender exclusions
+  to stop `gamemd.exe` / dlls being falsely flagged and quarantined. It uses the
+  official PowerShell cmdlet (`Add-MpPreference -ExclusionPath`), compatible with
+  Tamper Protection, and never writes the registry directly; if the cmdlet is
+  unavailable or blocked by policy it only warns without affecting other tasks.
+  The task is restorable: folders not previously excluded are removed on restore,
+  while pre-existing (user-owned) exclusions are left untouched. The UI also has
+  an "Export diagnostics" button that re-runs all read-only diagnostics into a
+  shareable text report without changing the system.
+- **UI language**: `auto` / `zh-Hans` / `zh-Hant` / `en` / `ru` (Russian). A manual
+  choice is remembered in `MDRegUI.ini`; the UI language is also the log language.
 - **Attribution keys** hide UI elements only. GPLv3 requires the LICENSE file and
   `Docs/Changes-vs-Mo3RegUI.md` to ship with any distribution regardless.
 - **Custom images**: `EnableCustomImages=false` (default) uses built-in images

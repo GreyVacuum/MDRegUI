@@ -8,7 +8,7 @@ using MDRegUI.Localization;
 
 namespace MDRegUI.Backup
 {
-    public enum BackupKind { RegistryValue, File, FirewallRule }
+    public enum BackupKind { RegistryValue, File, FirewallRule, DefenderExclusion }
 
     /// <summary>一次运行对应一个备份批次（Backup\yyyyMMdd-HHmmss）。</summary>
     public sealed class BackupStore
@@ -104,6 +104,22 @@ namespace MDRegUI.Backup
             {
                 manifestLines.Add(string.Join("|",
                     "Firewall", Escape(taskId), Escape(ruleName), "-", "-",
+                    existedBefore ? "EXISTS" : "NOT_PRESENT", "-", Escape(description)));
+                Count++;
+            }
+        }
+
+        /// <summary>
+        /// Defender 排除项快照：记录添加前该目录是否已在排除列表（原本存在→还原时跳过；原本不存在→还原时移除）。
+        /// 与防火墙规则同构：清单只记录目标路径与存在性；移除用 Remove-MpPreference，不写死注册表，
+        /// 以兼容 Defender 篡改防护与未来的存储变化。
+        /// </summary>
+        public void SnapshotDefenderExclusion(string taskId, string path, bool existedBefore, string description)
+        {
+            lock (this.syncRoot)
+            {
+                manifestLines.Add(string.Join("|",
+                    "DefenderExclusion", Escape(taskId), Escape(path), "-", "-",
                     existedBefore ? "EXISTS" : "NOT_PRESENT", "-", Escape(description)));
                 Count++;
             }

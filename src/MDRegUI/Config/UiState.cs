@@ -14,7 +14,7 @@ namespace MDRegUI.Config
         public static UiState Current { get; private set; }
 
         public string Theme = "Dark";                    // Dark | Light
-        public string Language = "auto";                 // auto | zh-Hans | zh-Hant | en
+        public string Language = "auto";                 // auto | zh-Hans | zh-Hant | en | ru
         public Dictionary<string, bool> TaskChecks = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         public bool HasTaskChecks = false;               // 是否存在勾选记忆（决定首次启动用 cfg 默认值）
 
@@ -36,7 +36,7 @@ namespace MDRegUI.Config
                     string theme = ini["UiState", "Theme"];
                     if (theme == "Dark" || theme == "Light") { state.Theme = theme; }
                     string lang = ini["UiState", "Language"];
-                    if (lang == "auto" || lang == "zh-Hans" || lang == "zh-Hant" || lang == "en") { state.Language = lang; }
+                    if (lang == "auto" || lang == "zh-Hans" || lang == "zh-Hant" || lang == "en" || lang == "ru") { state.Language = lang; }
 
                     foreach (var kv in EnumerateEntries(ini, "TaskChecks"))
                     {

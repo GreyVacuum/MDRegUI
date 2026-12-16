@@ -150,6 +150,16 @@
 - 留空＝跳过该项（保留内置图，不告警）；仅当路径非空但文件不存在或解码失败时**回退内置图并在执行日志告警**，不会导致启动失败（`BitmapCacheOption.OnLoad` 加载后立即释放文件句柄）。
 - 改动文件：`AppConfig.cs`（字段/解析/已知键）、`MDRegUI.cfg`、`MainWindow.xaml`（徽标加 `x:Name`）、`MainWindow.xaml.cs`（`ApplyCustomImages`）、配置参考与 README。
 
+## v1.0.3 新增功能（2026-12-16）
+
+- **Defender 排除项任务**（`DefenderExclusion`）：一键把游戏目录加入 Windows Defender 排除项，防止 `gamemd.exe` / dll 被误报隔离。走官方 PowerShell cmdlet（`Add-MpPreference -ExclusionPath`），兼容 Defender 篡改防护，不直接写注册表；cmdlet 不可用或被策略拦截时只告警、不影响其它任务。作为修改类任务纳入自动备份与还原：原本不在排除列表的目录在还原时被移除，玩家已有的排除项保持不变。为此新增 `BackupKind.DefenderExclusion` 类型与 `Infrastructure/DefenderExclusions.cs` 封装。
+- **诊断报告导出**：主窗口新增"导出诊断报告"按钮，同步重跑全部**只读**诊断（排除会改注册表的 PathCheck），汇总为可分享的 Markdown 报告；不修改系统，方便玩家求助。诊断消息收集在独立列表，不污染执行日志。
+- **俄语本地化**：参考上游 Mo3RegUI 的 `ru-RU` 文案补齐第四语言，`Strings.cs` 新增 `Ru` 字典（四语各 158 键完全对齐、占位符零偏差），语言下拉框加入 Русский，系统 `ru` 文化自动映射，语言选择可持久化。
+- 顺带修复：新文件加入 csproj 显式编译列表（老式项目无通配符）；`ConsoleCommandManager` 改用 `using` 释放进程并在 `WaitForExit()` 后追加一次带超时等待排空异步输出；还原一致性判定在 Defender 查询失败时不再误判为"已一致"。
+- 版本统一：界面副标题与程序集版本更新为 v1.0.3。
+
+验证：四语字典 158×4 键一致、占位符零偏差；27 个源文件 C# 7.3 语法解析零错误；csproj 编译项与磁盘文件一一对应；XAML `x:Name` 与后台引用匹配。
+
 ## 许可证声明
 
 本程序为自由软件：你可以根据自由软件基金会发布的 GNU 通用公共许可证条款（许可证第 3 版，或你选择的任何更新版本）重新分发和 / 或修改它。本程序的发布出于实用目的，但**不作任何担保**；亦不暗含对适销性或特定用途适用性的担保。详情请参阅 GNU 通用公共许可证。

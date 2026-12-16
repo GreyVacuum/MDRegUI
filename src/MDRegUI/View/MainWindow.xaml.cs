@@ -62,6 +62,7 @@ namespace MDRegUI.View
             this.CmbLanguage.Items.Add(Strings.SimplifiedChinese);
             this.CmbLanguage.Items.Add(Strings.TraditionalChinese);
             this.CmbLanguage.Items.Add(Strings.English);
+            this.CmbLanguage.Items.Add(Strings.Russian);
 
             string stored = UiState.Current.Language;
             this.CmbLanguage.SelectedItem = string.IsNullOrEmpty(stored) || stored == "auto"
@@ -104,6 +105,7 @@ namespace MDRegUI.View
             this.LblLogHint.Text = Strings.T("LogHint");
             this.LblHint.Text = Strings.T("HintHover");
             this.BtnSaveLog.Content = Strings.T("BtnSaveLog");
+            this.BtnDiag.Content = Strings.T("BtnDiag");
             this.BtnRun.Content = this.viewModel.RunButtonText;
             this.BtnRestore.Content = Strings.T("BtnRestore");
             this.LblGitHub.Text = Strings.T("BtnGitHub");

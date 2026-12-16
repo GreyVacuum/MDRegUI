@@ -75,6 +75,7 @@ ForegroundLockTimeout=true
 DDrawDLL=true
 ProcessMitigation=true
 FirewallSetting=true
+DefenderExclusion=true
 XboxGameBar=true
 UserName=true
 Resolution=true
@@ -102,6 +103,8 @@ RetentionRuns=0
 
 - **`[Tasks]` 仅设置首次启动的默认值**。玩家一旦改动勾选，其选择会存入 `MDRegUI.ini` 并优先生效。删除 `MDRegUI.ini` 即可重新应用 cfg 默认值。
 - **`RetentionRuns`**：`0` 表示永久保留所有备份批次；`N` 表示只保留最新的 N 个执行批次。
-- **备份语义**：每个修改类任务在改动前，都会把涉及的原始注册表值 / 文件 / 防火墙规则是否存在快照到 `Backup\<批次>\`。还原 = 写回原始状态；原本不存在的值 / 文件在还原时会被删除。还原前会先对当前状态再次快照，因此还原操作本身也可撤销。
+- **备份语义**：每个修改类任务在改动前，都会把涉及的原始注册表值 / 文件 / 防火墙规则 / Defender 排除项是否存在快照到 `Backup\<批次>\`。还原 = 写回原始状态；原本不存在的值 / 文件 / 排除项在还原时会被删除。还原前会先对当前状态再次快照，因此还原操作本身也可撤销。
+- **`DefenderExclusion` 任务**：把游戏目录加入 Windows Defender 排除项，防止 `gamemd.exe` / dll 被误报隔离。走官方 PowerShell cmdlet（`Add-MpPreference -ExclusionPath`），兼容 Defender 篡改防护，不直接写注册表；若 cmdlet 不可用或被策略拦截，只告警不影响其它任务。该任务可还原：原本不在排除列表的目录在还原时会被移除；原本已存在的（玩家自己的设置）保持不变。界面另有"导出诊断报告"按钮，重跑全部只读诊断并生成可分享文本，不修改系统。
+- **界面语言**：支持 `auto` / `zh-Hans` / `zh-Hant` / `en` / `ru`（俄语），手动选择记入 `MDRegUI.ini`，界面语言即日志语言。
 - **署名相关键**只控制界面元素的显隐。无论这些键如何设置，GPLv3 都要求在分发时随附 LICENSE 文件与 `Docs/Changes-vs-Mo3RegUI.md`。
 - **自定义图像**：`EnableCustomImages=false`（默认）时界面完全使用内置图（`icon.ico` 医生图标 + `soviet.png` 顶栏苏联徽标）。设为 `true` 后，`CustomAppIcon` 替换窗口/任务栏图标、`CustomBannerImage` 替换顶栏徽标；两者可只填其一。路径支持相对 exe 目录与绝对路径，格式为 WPF 可解码的 png/ico/jpg/bmp 等；**留空＝跳过该项（保留内置图，不告警）；仅当路径非空但文件不存在或解码失败时，才回退内置图并在执行日志告警**，不会导致启动失败。窗口图标建议使用 `.ico`（含多尺寸显示最佳），顶栏徽标建议约 1:1 宽高比。修改后需重启程序生效。

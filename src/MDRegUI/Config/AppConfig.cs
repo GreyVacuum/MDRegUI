@@ -113,7 +113,7 @@ namespace MDRegUI.Config
                         "BasicInfo", "RuntimeComponent", "EncodingCheck", "PathCheck", "QRes", "FalsePositive",
                         "SpeakerNum", "NetworkInterface", "DirectXRuntime",
                         "Ra2Reg", "CompatibilitySetting", "ForegroundLockTimeout", "DDrawDLL", "ProcessMitigation",
-                        "FirewallSetting", "XboxGameBar",
+                        "FirewallSetting", "DefenderExclusion", "XboxGameBar",
                         "UserName", "Resolution", "Renderer", "ClientVolume", "RemoveObsoleteFiles", "RemoveZoneIdentifier",
                     }
                 },

@@ -6,7 +6,7 @@ using System.Threading;
 namespace MDRegUI.Localization
 {
     /// <summary>
-    /// 内嵌纯文本字符串表（en / zh-Hans / zh-Hant），零 resx、零 Designer。
+    /// 内嵌纯文本字符串表（en / zh-Hans / zh-Hant / ru），零 resx、零 Designer。
     /// T(key) 取当前语言；缺失键回退英文。
     /// </summary>
     public static class Strings
@@ -14,6 +14,7 @@ namespace MDRegUI.Localization
         public const string English = "en";
         public const string SimplifiedChinese = "zh-Hans";
         public const string TraditionalChinese = "zh-Hant";
+        public const string Russian = "ru";
 
         private static Dictionary<string, string> current;
 
@@ -23,6 +24,7 @@ namespace MDRegUI.Localization
         {
             if (lang == SimplifiedChinese) { current = ZhHans; CurrentLanguage = lang; }
             else if (lang == TraditionalChinese) { current = ZhHant; CurrentLanguage = lang; }
+            else if (lang == Russian) { current = Ru; CurrentLanguage = lang; }
             else { current = En; CurrentLanguage = English; }
         }
 
@@ -39,10 +41,10 @@ namespace MDRegUI.Localization
             return string.Format(CultureInfo.InvariantCulture, T(key), args);
         }
 
-        /// <summary>auto=跟随系统 UI 文化；zh 类映射简/繁，其余映射英文。</summary>
+        /// <summary>auto=跟随系统 UI 文化；zh 类映射简/繁，ru 映射俄语，其余映射英文。</summary>
         public static void SetLanguageAuto(string setting)
         {
-            if (setting == "zh-Hans" || setting == "zh-Hant" || setting == "en")
+            if (setting == "zh-Hans" || setting == "zh-Hant" || setting == "en" || setting == "ru")
             {
                 SetLanguage(setting);
                 return;
@@ -55,6 +57,10 @@ namespace MDRegUI.Localization
                     || ui.EndsWith("MO", StringComparison.OrdinalIgnoreCase)
                     || ui.EndsWith("Hant", StringComparison.OrdinalIgnoreCase);
                 SetLanguage(traditional ? TraditionalChinese : SimplifiedChinese);
+            }
+            else if (ui.StartsWith("ru", StringComparison.OrdinalIgnoreCase))
+            {
+                SetLanguage(Russian);
             }
             else
             {
@@ -70,7 +76,7 @@ namespace MDRegUI.Localization
             // ---- UI ----
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — MD Registry Tool" },
-            { "AppSubtitle", "Based on Mo3RegUI (GPLv3) · v1.0.0" },
+            { "AppSubtitle", "Based on Mo3RegUI (GPLv3) · v1.0.3" },
             { "AuthorDisplay", "Author: SadPencil / GreyVacuum" },
             { "TaskListHeader", "Task list ({0} items)" },
             { "GroupDiagnostics", "System diagnostics (read-only)" },
@@ -225,6 +231,16 @@ namespace MDRegUI.Localization
             { "Backup_Desc_ClientIni", "Client config value" },
             { "Backup_Desc_GameFile", "Game file" },
             { "Restore_Msg_Changed", "Changed: {0} → {1}" },
+            // ---- v1.0.3 新增 ----
+            { "Task_DefenderExclusion", "Defender exclusions (gamemd / game folder)" },
+            { "BtnDiag", "Export diagnostics" },
+            { "DiagReportTitle", "Diagnostic report" },
+            { "DiagReportSavedTitle", "Diagnostic report saved" },
+            { "DefenderExclusionTask_AlreadyExcluded", "Game folder is already in Defender exclusions; nothing to change." },
+            { "DefenderExclusionTask_Added", "Game folder added to Windows Defender exclusions." },
+            { "DefenderExclusionTask_Failed", "Could not add Defender exclusion (PowerShell/cmdlet unavailable or blocked by policy): {0}. The game still works, only the exclusion was not added." },
+            { "Backup_DefenderExclusion", "Defender exclusion" },
+            { "Backup_Desc_DefenderExclusion", "Defender exclusion - game folder" },
         };
 
         // ====================================================================
@@ -234,7 +250,7 @@ namespace MDRegUI.Localization
         {
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — MD 注册机" },
-            { "AppSubtitle", "基于 Mo3RegUI (GPLv3) · v1.0.0" },
+            { "AppSubtitle", "基于 Mo3RegUI (GPLv3) · v1.0.3" },
             { "AuthorDisplay", "作者：SadPencil / GreyVacuum" },
             { "TaskListHeader", "任务清单（{0} 项）" },
             { "GroupDiagnostics", "系统诊断（只读）" },
@@ -385,6 +401,16 @@ namespace MDRegUI.Localization
             { "Backup_Desc_ClientIni", "客户端配置值" },
             { "Backup_Desc_GameFile", "游戏文件" },
             { "Restore_Msg_Changed", "已改为 {0} → 勾选后改回 {1}" },
+            // ---- v1.0.3 新增 ----
+            { "Task_DefenderExclusion", "Defender 排除项（游戏目录防误杀）" },
+            { "BtnDiag", "导出诊断报告" },
+            { "DiagReportTitle", "诊断报告" },
+            { "DiagReportSavedTitle", "诊断报告已保存" },
+            { "DefenderExclusionTask_AlreadyExcluded", "游戏目录已在 Defender 排除项中，无需更改。" },
+            { "DefenderExclusionTask_Added", "已将游戏目录加入 Windows Defender 排除项。" },
+            { "DefenderExclusionTask_Failed", "无法添加 Defender 排除项（PowerShell/cmdlet 不可用或被策略拦截）：{0}。游戏仍可运行，只是未添加该排除。" },
+            { "Backup_DefenderExclusion", "Defender 排除项" },
+            { "Backup_Desc_DefenderExclusion", "Defender 排除项 - 游戏目录" },
         };
 
         // ====================================================================
@@ -394,7 +420,7 @@ namespace MDRegUI.Localization
         {
             { "AppDisplayName", "MDRegUI" },
             { "AppNameFull", "MDRegUI — MD 註冊機" },
-            { "AppSubtitle", "基於 Mo3RegUI (GPLv3) · v1.0.0" },
+            { "AppSubtitle", "基於 Mo3RegUI (GPLv3) · v1.0.3" },
             { "AuthorDisplay", "作者：SadPencil / GreyVacuum" },
             { "TaskListHeader", "任務清單（{0} 項）" },
             { "GroupDiagnostics", "系統診斷（唯讀）" },
@@ -545,6 +571,181 @@ namespace MDRegUI.Localization
             { "Backup_Desc_ClientIni", "用戶端設定值" },
             { "Backup_Desc_GameFile", "遊戲檔案" },
             { "Restore_Msg_Changed", "已改為 {0} → 勾選後改回 {1}" },
+            // ---- v1.0.3 新增 ----
+            { "Task_DefenderExclusion", "Defender 排除項目（遊戲目錄防誤殺）" },
+            { "BtnDiag", "匯出診斷報告" },
+            { "DiagReportTitle", "診斷報告" },
+            { "DiagReportSavedTitle", "診斷報告已儲存" },
+            { "DefenderExclusionTask_AlreadyExcluded", "遊戲目錄已在 Defender 排除項目中，無需變更。" },
+            { "DefenderExclusionTask_Added", "已將遊戲目錄加入 Windows Defender 排除項目。" },
+            { "DefenderExclusionTask_Failed", "無法新增 Defender 排除項目（PowerShell/cmdlet 不可用或被原則封鎖）：{0}。遊戲仍可執行，只是未新增該排除。" },
+            { "Backup_DefenderExclusion", "Defender 排除項目" },
+            { "Backup_Desc_DefenderExclusion", "Defender 排除項目 - 遊戲目錄" },
+        };
+
+        // ====================================================================
+        //  Russian（俄语，参考上游 Mo3RegUI ru-RU 文案）
+        // ====================================================================
+        public static readonly Dictionary<string, string> Ru = new Dictionary<string, string>
+        {
+            { "AppDisplayName", "MDRegUI" },
+            { "AppNameFull", "MDRegUI — утилита реестра MD" },
+            { "AppSubtitle", "Основано на Mo3RegUI (GPLv3) · v1.0.3" },
+            { "AuthorDisplay", "Автор: SadPencil / GreyVacuum" },
+            { "TaskListHeader", "Список задач ({0} шт.)" },
+            { "GroupDiagnostics", "Диагностика системы (только чтение)" },
+            { "GroupRegistry", "Реестр и система (восстанавливается)" },
+            { "GroupFile", "Файлы игры и конфигурация (восстанавливается)" },
+            { "HintHover", "Наведите на задачу, чтобы увидеть: что она делает · что изменяет · можно ли восстановить" },
+            { "LogHeader", "Журнал выполнения" },
+            { "LogHint", "По группам · с цветовой маркировкой" },
+            { "BtnRun", "▶ Выполнить выбранные задачи" },
+            { "BtnRunRunning", "Выполнение… (осталось {0})" },
+            { "BtnRestore", "↺ Восстановить резервную копию" },
+            { "BtnSaveLog", "Сохранить журнал" },
+            { "BtnGitHub", "GitHub" },
+            { "ThemeTooltip", "Переключить тёмную / светлую тему" },
+            { "LangTooltip", "Язык интерфейса" },
+            { "BadgeRegistry", "Реестр" },
+            { "BadgeFile", "Файл" },
+            { "SelectAll", "Выбрать все" },
+            { "SelectAllTip", "Выбрать все / снять выделение в этой группе" },
+            { "ConfirmBackupNote", "Перед выполнением исходное состояние {0} элемент(ов) будет сохранено в папку Backup\\ и позже его можно будет восстановить через «Восстановить резервную копию»." },
+            { "BackupSummary", "Резервная копия: снимок исходного состояния {0} элемент(ов) сохранён в Backup\\{1}" },
+            { "LogAutoSaved", "Журнал автоматически сохранён: Logs\\{0}" },
+            { "ConfirmTitle", "Подтверждение выполнения" },
+            { "ConfirmIntro", "Выбрано задач: {0}, из них {1} изменят ваш компьютер:" },
+            { "ConfirmBtnRun", "Подтвердить и выполнить" },
+            { "ConfirmBtnBack", "Вернуться к изменению выбора" },
+            { "RestoreTitle", "Восстановить резервную копию" },
+            { "RestoreIntro1", "В этом списке перечислены все изменения, которые этот инструмент внёс в ваш компьютер (значения реестра, файлы, правила брандмауэра), а также исходное состояние, записанное перед каждым изменением." },
+            { "RestoreIntro2", "Отметьте элементы, которые хотите отменить, и нажмите «Восстановить». Выбранные элементы будут возвращены в исходное состояние; элементы, у которых исходное значение отсутствовало, будут удалены. Наведите на любой элемент для подробностей." },
+            { "RestoreBatchHeader", "Запуск {0} — изменений: {1}" },
+            { "RestoreStatusDiff", "Требует восстановления" },
+            { "RestoreStatusSame", "Уже совпадает" },
+            { "RestoreBtnSelectAll", "Выбрать все" },
+            { "RestoreBtnDiffOnly", "Только изменённые" },
+            { "RestoreBtnRun", "Восстановить (элементов: {0})" },
+            { "RestoreBtnCancel", "Отмена" },
+            { "RestoreUndoNote", "Перед восстановлением создаётся защитный снимок текущего состояния, поэтому саму операцию можно отменить из более новой партии резервных копий. Для элементов с длинными путями может потребоваться перезагрузка компьютера." },
+            { "RestoreNoneTitle", "Восстановить резервную копию" },
+            { "RestoreNoneMsg", "Партии резервных копий не найдены. Восстанавливать нечего." },
+            { "RestoreDoneTitle", "Восстановление завершено" },
+            { "RestoreDoneMsg", "Восстановлено элементов: {0}. Подробности записаны в журнал, снимок для отмены сохранён." },
+            { "RestoreOriginalAbsent", "исходное значение отсутствовало → при восстановлении будет удалено" },
+            { "Task_Restore", "Состояние до восстановления (снимок для отмены)" },
+            { "CompleteTitle", "Все задачи выполнены" },
+            { "CompleteMsg", "Выполнено задач: {0}. Сводка по резервным копиям и журналу приведена в панели журнала." },
+            { "LogSavedTitle", "Журнал сохранён" },
+            { "NotInGameDirTitle", "Ошибка" },
+            { "NotInGameDirMsg", "{0} может находиться не в папке игры. Перед запуском убедитесь, что файлы {0} скопированы в папку игры. Файл {1} не найден." },
+            { "ConfigWarnHeader", "Проверка конфигурации (предупреждений: {0})" },
+            { "CfgWarnItem", "⚠ {0}" },
+            { "SingleInstance", "MDRegUI уже запущен." },
+            { "TaskManager_ExecutionFailed", "Выполнение завершилось ошибкой: {0}" },
+            { "TaskManager_ExecutionComplete", "Выполнение завершено." },
+            { "Task_ProcessExitCodeFailure", "Процесс завершился с кодом {0}. Выполнение не удалось." },
+            { "Task_OsVersionTooLow_NoFeature", "Версия Windows слишком старая. Эта возможность недоступна." },
+            { "Task_BasicInfo", "Базовая информация о системе" },
+            { "Task_RuntimeComponent", "Компоненты среды выполнения" },
+            { "Task_EncodingCheck", "Проверка страницы кодировки ANSI" },
+            { "Task_PathCheck", "Проверка пути к игре" },
+            { "Task_QRes", "Проверка QRes при высоком DPI" },
+            { "Task_FalsePositive", "Проверка наличия файлов игры" },
+            { "Task_SpeakerNum", "Устройства вывода звука" },
+            { "Task_NetworkInterface", "Сетевое окружение" },
+            { "Task_DirectXRuntime", "Среда выполнения DirectX (июнь 2010)" },
+            { "Task_Ra2Reg", "Запись в реестр Red Alert 2" },
+            { "Task_CompatibilitySetting", "Флаги совместимости программы" },
+            { "Task_ForegroundLockTimeout", "Таймаут блокировки переднего плана" },
+            { "Task_DDrawDLL", "Исправление ddraw.dll в KnownDLLs" },
+            { "Task_ProcessMitigation", "Принудительное включение ASLR (gamemd.exe)" },
+            { "Task_FirewallSetting", "Исключения брандмауэра" },
+            { "Task_XboxGameBar", "Проверка Xbox Game Bar" },
+            { "Task_UserName", "Ник игрока" },
+            { "Task_Resolution", "Разрешение игры" },
+            { "Task_Renderer", "Отрисовщик (CnC-DDraw)" },
+            { "Task_ClientVolume", "Проверка громкости клиента" },
+            { "Task_RemoveObsoleteFiles", "Удаление устаревших файлов" },
+            { "Task_RemoveZoneIdentifier", "Разблокировка загруженных файлов" },
+            { "BasicInfoTask_OperatingSystem", "Операционная система: {0} {1}" },
+            { "BasicInfoTask_CurrentAnsiCodePage", "Текущая страница кодировки ANSI: {0}" },
+            { "BasicInfoTask_PhysicalMemory", "Физическая память: Всего: {0:0.##} ГБ, Доступно: {1:0.##} ГБ" },
+            { "RuntimeComponentTask_DotNet4NotInstalled", ".NET Framework 4 не установлен." },
+            { "RuntimeComponentTask_DotNet4Installed", ".NET Framework {0} установлен." },
+            { "RuntimeComponentTask_DotNet4VersionTooLow", "Текущая версия .NET Framework 4 ниже 4.8." },
+            { "RuntimeComponentTask_Xna4Installed", "XNA Framework 4.0 установлен." },
+            { "RuntimeComponentTask_Xna4NotInstalled", "XNA Framework 4.0 не установлен." },
+            { "EncodingCheckTask_Utf8Warning", "Текущая страница кодировки ANSI — UTF-8. Это хорошая практика, но, к сожалению, некоторые старые компоненты могут работать некорректно при такой настройке." },
+            { "PathCheckTask_PathTooLong", "Путь к текущей папке игры слишком длинный. Игра может работать некорректно." },
+            { "PathCheckTask_PathContainsPercent", "Путь к текущей папке игры содержит специальный символ % (знак процента). Брандмауэр Windows может некорректно обработать его." },
+            { "LongPathAwarenessTask_OsVersionTooLow", "Поддержка длинных путей требует Windows 10 версии 1607 или более поздней, а текущая версия системы слишком старая, чтобы её включить." },
+            { "LongPathAwarenessTask_AlreadyEnabled", "Поддержка длинных путей включена. Никаких действий не требуется." },
+            { "LongPathAwarenessTask_RegistryKeyUnavailable", "Не удалось открыть раздел реестра, отвечающий за поддержку длинных путей." },
+            { "LongPathAwarenessTask_Disabled", "Поддержка длинных путей не включена. Включение поддержки длинных путей..." },
+            { "LongPathAwarenessTask_Fixed", "Исправлено успешно. Поддержка длинных путей включена. Перезагрузите компьютер, чтобы изменения вступили в силу." },
+            { "QResTask_UnfixedQRes", "Обнаружен старый QRes. Если не используется отрисовщик или используется устаревший отрисовщик, игра может не суметь изменить разрешение на мониторе с высоким DPI." },
+            { "QResTask_CheckFailed", "Проверка QRes завершилась с ошибкой: {0}." },
+            { "FalsePositiveTask_FileNotFound", "Игровые файлы неполны. Файл {0} не найден. Пожалуйста, проверьте журнал антивируса и восстановите файл, если он был удалён." },
+            { "SpeakerNumTask_NoAudioDevice", "В текущей системе отсутствует устройство вывода звука. Пожалуйста, проверьте ваше аудиоустройство." },
+            { "SpeakerNumTask_AudioDevicesFound", "Обнаружено {0} устройств вывода звука." },
+            { "NetworkInterfaceTask_MultipleNetworkCards", "На вашем компьютере установлено несколько сетевых карт, перечисленных ниже. Если у вас возникают проблемы с подключением к сетевой игре, отключите неиспользуемые сетевые карты.{0}" },
+            { "DirectXRuntimeTask_NotInstalled", "Компоненты среды выполнения DirectX не установлены. Файл {0} не найден. Пожалуйста, установите DirectX End-User Runtimes (June 2010)." },
+            { "Ra2RegTask_RegistryWriteSuccess", "Запись в реестр завершена успешно." },
+            { "Ra2RegTask_BlowfishNotFound", "Файл Blowfish.dll не найден." },
+            { "Ra2RegTask_BlowfishRegistered", "Blowfish.dll успешно зарегистрирован." },
+            { "Ra2RegTask_BlowfishNotRequired", "Нет необходимости регистрировать Blowfish.dll." },
+            { "ForegroundLockTimeoutTask_SufficientTimeout", "Время ожидания блокировки переднего плана составляет не менее {0} миллисекунд. Никаких действий не требуется." },
+            { "ForegroundLockTimeoutTask_InsufficientTimeout", "Время ожидания блокировки переднего плана составляет менее {0} миллисекунд, что иногда может приводить к возврату игры на рабочий стол. Исправление..." },
+            { "ForegroundLockTimeoutTask_FixedTimeout", "Исправлено успешно. Время ожидания блокировки переднего плана установлено на {0} миллисекунд." },
+            { "DDrawDLLTask_RegistryEntryAbnormal", "{0} запись реестра некорректна. {0} не должно быть в KnownDLLs." },
+            { "DDrawDLLTask_RegistryEntryNormal", "{0} запись реестра корректна." },
+            { "DDrawDLLTask_ExcludeFromKnownDllsWrongType", "ExcludeFromKnownDlls должен быть типа {0}, но фактически он типа {1}." },
+            { "DDrawDLLTask_AddedToExcludeFromKnownDlls", "Успешно добавлено {0} в ExcludeFromKnownDlls." },
+            { "ProcessMitigationTask_AslrDefaultOnSuccessfullyDisabled", "Обязательная виртуализация памяти (обязательная ASLR) включена по умолчанию, но для {0} её удалось отключить." },
+            { "ProcessMitigationTask_AslrDefaultOnFailedToDisable", "Обязательная виртуализация памяти (обязательная ASLR) включена по умолчанию, и отключить её для {0} не удалось. Игра может завершиться сбоем при запуске; пожалуйста, проверьте свойства исполняемого файла игры вручную." },
+            { "ProcessMitigationTask_AslrDefaultOff", "Обязательная виртуализация памяти (обязательная ASLR) по умолчанию отключена." },
+            { "ProcessMitigationTask_UnrecognizedBoolean", "Нераспознанное булево значение {0}. Не удалось определить состояние параметра." },
+            { "FirewallSettingTask_OsVersionTooLow", "Версия Windows слишком старая. Пожалуйста, настройте Брандмауэр Windows вручную." },
+            { "XboxGameBarTask_GameBarEnabled", "Игровая панель (Game Bar) включена, из-за чего отдельные области игры могут быть недоступны для нажатия. Если это происходит, отключите Xbox Game Bar / GameDVR вручную." },
+            { "UserNameTask_NonAsciiUsername", "Примечание: текущий ник игрока \"{0}\" содержит символы, не входящие в ASCII. Некоторые компоненты могут работать с ним некорректно." },
+            { "UserNameTask_SetUsername", "Установка ника игрока: \"{0}\"." },
+            { "ResolutionTask_DesktopResolution", "Обнаружено разрешение рабочего стола: {0}×{1}." },
+            { "ResolutionTask_SetGameResolution", "Разрешение игры установлено на {0}×{1}." },
+            { "RendererTask_SetToCnCDDraw", "Установка отрисовщика CnC-DDraw." },
+            { "RendererTask_DeploymentError", "При развёртывании отрисовщика возникла проблема. {0}" },
+            { "RendererTask_NoRenderer", "Отрисовщик не будет установлен." },
+            { "RendererTask_Hint", "Подсказка: при необходимости настройки отрисовщика можно изменить в клиенте {0}." },
+            { "RemoveZoneIdentifierTask_FailedFiles", "Не удалось разблокировать следующие файлы: {0}" },
+            { "RemoveZoneIdentifierTask_FailedDirectories", "Не удалось просканировать следующие каталоги: {0}" },
+            { "RemoveZoneIdentifierTask_Unblocked", "Разблокировано файлов, помеченных как загруженные из Интернета: {0}." },
+            { "RemoveZoneIdentifierTask_NoBlockedFiles", "Нет файлов, помеченных как загруженные из Интернета. Никаких действий не требуется." },
+            { "Backup_RegistryValue", "значение реестра" },
+            { "Backup_File", "файл" },
+            { "Backup_FirewallRule", "правило брандмауэра" },
+            { "Backup_Desc_Serial", "Серийный номер игры (Serial)" },
+            { "Backup_Desc_Name", "Название продукта игры" },
+            { "Backup_Desc_InstallPath", "Путь установки игры (InstallPath)" },
+            { "Backup_Desc_Sku", "Идентификатор SKU игры" },
+            { "Backup_Desc_Version", "Идентификатор версии игры" },
+            { "Backup_Desc_Compat", "Флаги совместимости программы (DPI / запуск от имени администратора)" },
+            { "Backup_Desc_FgLock", "Таймаут блокировки переднего плана (предотвращает возврат игры на рабочий стол)" },
+            { "Backup_Desc_LongPaths", "Поддержка длинных путей Windows" },
+            { "Backup_Desc_ExcludeKnownDlls", "Список ExcludeFromKnownDlls (ddraw.dll)" },
+            { "Backup_Desc_FwRule", "Правило исключения брандмауэра" },
+            { "Backup_Desc_ProcessMitigation", "Принудительная ASLR для gamemd.exe (MitigationOptions)" },
+            { "Backup_Desc_ClientIni", "Значение конфигурации клиента" },
+            { "Backup_Desc_GameFile", "Файл игры" },
+            { "Restore_Msg_Changed", "Изменено: {0} → {1}" },
+            { "Task_DefenderExclusion", "Исключения Defender (gamemd / папка игры)" },
+            { "BtnDiag", "Экспорт диагностики" },
+            { "DiagReportTitle", "Отчёт о диагностике" },
+            { "DiagReportSavedTitle", "Отчёт о диагностике сохранён" },
+            { "DefenderExclusionTask_AlreadyExcluded", "Папка игры уже находится в исключениях Defender; изменений не требуется." },
+            { "DefenderExclusionTask_Added", "Папка игры добавлена в исключения Windows Defender." },
+            { "DefenderExclusionTask_Failed", "Не удалось добавить исключение Defender (PowerShell/cmdlet недоступен или заблокирован политикой): {0}. Игра по-прежнему работает, исключение просто не было добавлено." },
+            { "Backup_DefenderExclusion", "Исключение Defender" },
+            { "Backup_Desc_DefenderExclusion", "Исключение Defender — папка игры" },
         };
     }
 }

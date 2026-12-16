@@ -446,4 +446,43 @@ namespace MDRegUI.ViewModel.Tasks
             return false;
         }
     }
+
+    /// <summary>
+    /// 将游戏目录加入 Windows Defender 排除项（可还原）。
+    /// 老版 gamemd.exe / *.dll 常被 Defender 误报并隔离，导致游戏文件缺失；
+    /// 排除整个游戏目录是最直接有效的修复。走官方 cmdlet，兼容篡改防护。
+    /// </summary>
+    public sealed class DefenderExclusionTask : TaskBase
+    {
+        public override string TaskId { get { return "DefenderExclusion"; } }
+        public override string DescriptionKey { get { return "Task_DefenderExclusion"; } }
+
+        public override void DoWork(TaskContext ctx)
+        {
+            string gameDir = ctx.GameDir;
+
+            // 修改前备份：记录该目录当前是否已排除（原本存在→还原时跳过，不动玩家自己的设置）
+            bool existedBefore = DefenderExclusions.IsExcluded(gameDir);
+            ctx.Backup.SnapshotDefenderExclusion(this.TaskId, gameDir, existedBefore,
+                Strings.T("Backup_Desc_DefenderExclusion"));
+
+            if (existedBefore)
+            {
+                TaskReporter.Info(this, Strings.T("DefenderExclusionTask_AlreadyExcluded"));
+                return;
+            }
+
+            string error;
+            if (DefenderExclusions.Add(gameDir, out error))
+            {
+                TaskReporter.Info(this, Strings.T("DefenderExclusionTask_Added"));
+            }
+            else
+            {
+                // cmdlet 不可用 / 被策略拦截：告警而非崩溃，游戏仍可运行（只是未加排除）
+                TaskReporter.Warn(this, Strings.F("DefenderExclusionTask_Failed",
+                    string.IsNullOrWhiteSpace(error) ? "(empty)" : error.Trim()));
+            }
+        }
+    }
 }

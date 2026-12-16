@@ -16,7 +16,7 @@ namespace MDRegUI.ViewModel.Tasks
         public Func<ITask> Create;    // 工厂
     }
 
-    /// <summary>22 项任务目录：顺序即 UI 与日志顺序；默认值来自 MDRegUI.cfg [Tasks]。</summary>
+    /// <summary>23 项任务目录：顺序即 UI 与日志顺序；默认值来自 MDRegUI.cfg [Tasks]。</summary>
     public static class TaskCatalog
     {
         public static readonly List<TaskDefinition> All = new List<TaskDefinition>
@@ -39,6 +39,7 @@ namespace MDRegUI.ViewModel.Tasks
             new TaskDefinition { Id="DDrawDLL",             DescriptionKey="Task_DDrawDLL",             Group=TaskGroup.Registry,    Modifies=true, ModifyBadgeKey="BadgeRegistry", Create=() => new DDrawDLLTask() },
             new TaskDefinition { Id="ProcessMitigation",    DescriptionKey="Task_ProcessMitigation",    Group=TaskGroup.Registry,    Modifies=true, ModifyBadgeKey="BadgeRegistry", Create=() => new ProcessMitigationTask() },
             new TaskDefinition { Id="FirewallSetting",      DescriptionKey="Task_FirewallSetting",      Group=TaskGroup.Registry,    Modifies=true, ModifyBadgeKey="BadgeRegistry", Create=() => new FirewallSettingTask() },
+            new TaskDefinition { Id="DefenderExclusion",    DescriptionKey="Task_DefenderExclusion",    Group=TaskGroup.Registry,    Modifies=true, ModifyBadgeKey="BadgeRegistry", Create=() => new DefenderExclusionTask() },
             new TaskDefinition { Id="XboxGameBar",          DescriptionKey="Task_XboxGameBar",          Group=TaskGroup.Registry,    Modifies=false, Create=() => new XboxGameBarTask() },
 
             // ---- 游戏文件与配置（修改类）----

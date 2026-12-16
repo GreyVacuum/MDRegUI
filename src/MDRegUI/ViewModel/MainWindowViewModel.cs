@@ -65,6 +65,7 @@ namespace MDRegUI.ViewModel
 
             this.RunCommand = new RelayCommand(this.Run, () => !this.IsRunning);
             this.SaveLogCommand = new RelayCommand(this.SaveLog, () => !this.IsRunning && this.Messages.Count > 0);
+            this.ExportDiagCommand = new RelayCommand(this.ExportDiagnosticReport, () => !this.IsRunning);
             this.GitHubCommand = new RelayCommand(this.OpenGitHub);
             this.ThemeCommand = new RelayCommand(this.ToggleTheme);
         }
@@ -104,6 +105,7 @@ namespace MDRegUI.ViewModel
 
         public ICommand RunCommand { get; private set; }
         public ICommand SaveLogCommand { get; private set; }
+        public ICommand ExportDiagCommand { get; private set; }
         public ICommand GitHubCommand { get; private set; }
         public ICommand ThemeCommand { get; private set; }
 
@@ -256,6 +258,71 @@ namespace MDRegUI.ViewModel
             {
                 File.WriteAllText(dialog.FileName, this.BuildLogMarkdown(), new UTF8Encoding(false));
                 this.Messages.Add(new MessageItemViewModel(Strings.T("LogSavedTitle"), MessageLevel.Info, dialog.FileName));
+            }
+        }
+
+        /// <summary>
+        /// 导出诊断报告：同步重跑所有"纯只读"诊断任务（不含会改注册表的 PathCheck），
+        /// 收集其消息生成一份可分享的文本报告。不执行任何修改，玩家可放心用于求助。
+        /// </summary>
+        public void ExportDiagnosticReport()
+        {
+            if (this.IsRunning) { return; }
+            var collected = new List<MessageItemViewModel>();
+            var ctx = new TaskContext { GameDir = this.gameDir, Backup = null };
+            foreach (var def in TaskCatalog.All)
+            {
+                if (def.Group != TaskGroup.Diagnostics || def.Modifies) { continue; }
+                ITask task;
+                try { task = def.Create(); }
+                catch (Exception) { continue; }
+                task.ReportMessage += (object s, TaskMessageEventArgs e) =>
+                {
+                    string category = Strings.T(def.DescriptionKey);
+                    collected.Add(new MessageItemViewModel(category, e.Level, e.Text));
+                };
+                try { task.DoWork(ctx); }
+                catch (Exception ex)
+                {
+                    collected.Add(new MessageItemViewModel(Strings.T(def.DescriptionKey),
+                        MessageLevel.Warning, ex.Message));
+                }
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine("# " + Strings.T("DiagReportTitle"));
+            sb.AppendLine();
+            sb.AppendLine("- " + this.AppTitle);
+            sb.AppendLine("- " + this.AuthorDisplay);
+            sb.AppendLine("- " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            sb.AppendLine("- GameDir: `" + this.gameDir + "`");
+            sb.AppendLine();
+            string current = null;
+            foreach (var m in collected)
+            {
+                if (m.Category != current) { current = m.Category; sb.AppendLine("## " + current); sb.AppendLine(); }
+                string icon = m.Level == MessageLevel.Warning ? "⚠"
+                            : m.Level == MessageLevel.Error ? "✖"
+                            : m.Level == MessageLevel.Critical ? "‼" : "✔";
+                if (m.Text.Length > 0) { sb.AppendLine("- " + icon + " " + m.Text); }
+            }
+
+            var dialog = new Microsoft.Win32.SaveFileDialog();
+            dialog.FileName = "MDRegUI-Diag-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
+            dialog.Filter = "Markdown (*.md)|*.md";
+            if (dialog.ShowDialog() == true)
+            {
+                try
+                {
+                    File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(false));
+                    this.Messages.Add(new MessageItemViewModel(Strings.T("DiagReportSavedTitle"),
+                        MessageLevel.Info, dialog.FileName));
+                }
+                catch (Exception ex)
+                {
+                    this.Messages.Add(new MessageItemViewModel(Strings.T("DiagReportTitle"),
+                        MessageLevel.Error, ex.Message));
+                }
             }
         }
 

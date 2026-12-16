@@ -16,15 +16,17 @@ MDRegUI is a one-click tool for RA2/YR mod packs and players: it writes game reg
 
 | Capability | Description |
 |---|---|
-| ✅ **Selectable tasks** | 22 tasks can be freely checked in the UI; defaults come from `MDRegUI.cfg [Tasks]` |
+| ✅ **Selectable tasks** | 23 tasks can be freely checked in the UI; defaults come from `MDRegUI.cfg [Tasks]` |
 | ✅ **Auto backup + selectable restore** | Modifying tasks snapshot the original state before changes; the restore dialog groups by batch, allows per-item selection, defaults to changed items only, and restore itself is undoable |
 | ✅ **No source changes to adapt** | Mod authors edit only `MDRegUI.cfg` (exe names, client INI name, task defaults, behavior params) — no code changes |
 | ✅ **Config validation** | Unrecognized cfg keys are reported as warnings in the log — never silently ignored |
-| ✅ **Trilingual UI** | 简体中文 / 繁體中文 / English; UI language = log language |
+| ✅ **Multilingual UI** | 简体中文 / 繁體中文 / English / Русский (Russian); UI language = log language |
 | ✅ **Day/night theme** | 🌙/☀️ one-click toggle, remembered |
 | ✅ **Silent mode** | `/silent` command-line switch for pack installer scripts (cfg defaults + auto backup + auto log) |
 | ✅ **Auto-save log** | Every run's log is saved to `Logs\` |
 | ✅ **Custom images** | Enable `EnableCustomImages` in `MDRegUI.cfg` to replace the app icon and top-bar emblem (off by default — built-in images used) |
+| ✅ **Defender exclusions** | One-click add of the game folder to Windows Defender exclusions to stop gamemd.exe / dlls being falsely flagged (restorable; uses official cmdlets, compatible with Tamper Protection) |
+| ✅ **Diagnostic report export** | The "Export diagnostics" button re-runs all read-only diagnostics and writes a shareable text report — no system changes, ideal for support requests |
 
 ## Usage
 

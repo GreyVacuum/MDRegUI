@@ -162,6 +162,16 @@ Added configuration-driven custom image support relative to upstream Mo3RegUI an
 - An empty path is skipped (built-in image kept, no warning); only a non-empty path that is missing or undecodable **falls back to the built-in image and emits a log warning** without failing startup (loaded with `BitmapCacheOption.OnLoad`, releasing the file handle immediately).
 - Changed files: `AppConfig.cs` (fields/parsing/known keys), `MDRegUI.cfg`, `MainWindow.xaml` (emblem given `x:Name`), `MainWindow.xaml.cs` (`ApplyCustomImages`), the config reference and READMEs.
 
+## New in v1.0.3 (2026-12-16)
+
+- **Defender exclusion task** (`DefenderExclusion`): one-click addition of the game folder to Windows Defender exclusions to stop `gamemd.exe` / dlls being falsely flagged and quarantined. Uses the official PowerShell cmdlet (`Add-MpPreference -ExclusionPath`), compatible with Tamper Protection, never writing the registry directly; an unavailable/blocked cmdlet only warns without affecting other tasks. As a modifying task it is covered by auto-backup and restore: folders not previously excluded are removed on restore, while pre-existing user exclusions are left untouched. Adds a `BackupKind.DefenderExclusion` type and an `Infrastructure/DefenderExclusions.cs` wrapper.
+- **Diagnostic report export**: a new "Export diagnostics" button re-runs all **read-only** diagnostics (excluding PathCheck, which writes the registry) and compiles them into a shareable Markdown report; no system changes, ideal for support requests. Diagnostic messages are collected separately so they never pollute the execution log.
+- **Russian localization**: added the fourth language using upstream Mo3RegUI's `ru-RU` wording. `Strings.cs` gains a `Ru` dictionary (all four languages aligned at 158 keys, zero placeholder drift), the language dropdown gains Русский, the system `ru` culture maps automatically, and the choice persists across sessions.
+- Incidental fixes: added the new file to the explicit csproj compile list (legacy projects have no wildcards); `ConsoleCommandManager` now disposes the process via `using` and performs a second timed `WaitForExit()` to drain async output; restore consistency no longer misreports "identical" when the Defender query fails.
+- Version unification: the UI subtitle and assembly version updated to v1.0.3.
+
+Verification: 158×4 dictionary keys aligned with zero placeholder drift; 27 source files parse cleanly under C# 7.3; csproj compile items match files on disk one-to-one; XAML `x:Name` entries match code-behind references.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

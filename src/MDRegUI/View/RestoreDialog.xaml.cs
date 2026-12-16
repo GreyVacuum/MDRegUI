@@ -32,6 +32,7 @@ namespace MDRegUI.View
                     {
                         case BackupKind.RegistryValue: return Strings.T("Backup_RegistryValue");
                         case BackupKind.File: return Strings.T("Backup_File");
+                        case BackupKind.DefenderExclusion: return Strings.T("Backup_DefenderExclusion");
                         default: return Strings.T("Backup_FirewallRule");
                     }
                 }

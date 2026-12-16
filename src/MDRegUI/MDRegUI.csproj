@@ -63,6 +63,7 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="View\Converters\Converters.cs" />
     <Compile Include="Infrastructure\ConsoleCommandManager.cs" />
+    <Compile Include="Infrastructure\DefenderExclusions.cs" />
     <Compile Include="Infrastructure\IniDocument.cs" />
     <Compile Include="Infrastructure\Locks.cs" />
     <Compile Include="Infrastructure\NativeConstants.cs" />
