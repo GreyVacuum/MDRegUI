@@ -23,6 +23,9 @@
 | `CheckNonAsciiUsername` | UserName 任务检查 | 无 |
 | `FirewallRulePrefix` | 由前缀创建 / 还原的防火墙规则名 | 无 |
 | `ShowSourceProject` / `ShowAuthor` / `ShowGitHubLink` | 界面署名元素的显隐（各自独立；LICENSE 与文档始终随附） | 无 |
+| `EnableCustomImages` | 自定义图像总开关（默认 `false`=内置图） | 无（非法值回退 false 并告警） |
+| `CustomAppIcon` | 替换 `icon.ico` 应用图标（仅 `EnableCustomImages=true` 时生效） | 无（路径无效/解码失败回退内置图并告警） |
+| `CustomBannerImage` | 替换 `soviet.png` 顶栏徽标（仅 `EnableCustomImages=true` 时生效） | 无（路径无效/解码失败回退内置图并告警） |
 | `MaxGameResolution` / `FallbackGameResolution` | 分辨率任务的上限与回退值 | 无（格式 `WxH`，分隔符 `x` / `X` / `×` 均可；非法值回退默认并在日志警告） |
 | `ForegroundLockTimeoutMs` | ForegroundLockTimeout 目标值（毫秒） | 无 |
 | `CnCDDrawDllName` / `CnCDDrawIniName` | 渲染器部署与 RemoveZoneIdentifier | 无 |
@@ -51,6 +54,10 @@ FirewallRulePrefix=MDRegUI
 ShowSourceProject=true
 ShowAuthor=true
 ShowGitHubLink=true
+; 自定义图像（默认关闭 = 使用内置 icon.ico 医生图标 / soviet.png 苏联徽标）
+EnableCustomImages=false
+; CustomAppIcon=MyImages\my-doctor.ico
+; CustomBannerImage=MyImages\my-banner.png
 
 [Tasks]
 BasicInfo=true
@@ -97,3 +104,4 @@ RetentionRuns=0
 - **`RetentionRuns`**：`0` 表示永久保留所有备份批次；`N` 表示只保留最新的 N 个执行批次。
 - **备份语义**：每个修改类任务在改动前，都会把涉及的原始注册表值 / 文件 / 防火墙规则是否存在快照到 `Backup\<批次>\`。还原 = 写回原始状态；原本不存在的值 / 文件在还原时会被删除。还原前会先对当前状态再次快照，因此还原操作本身也可撤销。
 - **署名相关键**只控制界面元素的显隐。无论这些键如何设置，GPLv3 都要求在分发时随附 LICENSE 文件与 `Docs/Changes-vs-Mo3RegUI.md`。
+- **自定义图像**：`EnableCustomImages=false`（默认）时界面完全使用内置图（`icon.ico` 医生图标 + `soviet.png` 顶栏苏联徽标）。设为 `true` 后，`CustomAppIcon` 替换窗口/任务栏图标、`CustomBannerImage` 替换顶栏徽标；两者可只填其一。路径支持相对 exe 目录与绝对路径，格式为 WPF 可解码的 png/ico/jpg/bmp 等；**留空＝跳过该项（保留内置图，不告警）；仅当路径非空但文件不存在或解码失败时，才回退内置图并在执行日志告警**，不会导致启动失败。窗口图标建议使用 `.ico`（含多尺寸显示最佳），顶栏徽标建议约 1:1 宽高比。修改后需重启程序生效。

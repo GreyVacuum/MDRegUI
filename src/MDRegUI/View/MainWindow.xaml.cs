@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media.Imaging;
 using MDRegUI.Backup;
 using MDRegUI.Config;
 using MDRegUI.Localization;
@@ -33,6 +35,7 @@ namespace MDRegUI.View
             InitializeComponent();
             this.InitLanguageCombo();
             this.ApplyLanguage();
+            this.ApplyCustomImages();
             this.viewModel.ApplyRetentionOnStartup();
             this.viewModel.ReportConfigWarnings();
         }
@@ -109,6 +112,65 @@ namespace MDRegUI.View
             this.CmbLanguage.ToolTip = Strings.T("LangTooltip");
             this.Title = this.viewModel.AppTitle;
             this.UpdateThemeButton();
+        }
+
+        // ---- 自定义图像：cfg EnableCustomImages=true 时替换应用图标与顶栏徽标 ----
+        /// <summary>
+        /// 按 cfg 配置替换「应用程序图标」与「顶栏徽标」。
+        /// 默认关闭时保持 XAML 内置图（icon.ico 医生图标 / soviet.png 苏联徽标）不变。
+        /// 路径可为相对 exe 目录或绝对路径；文件缺失 / 解码失败时回退内置图并记警告。
+        /// </summary>
+        private void ApplyCustomImages()
+        {
+            var cfg = AppConfig.Current;
+            if (cfg == null || !cfg.EnableCustomImages) { return; }
+
+            // 应用图标（窗口标题栏 / 任务栏）
+            if (!string.IsNullOrWhiteSpace(cfg.CustomAppIcon))
+            {
+                BitmapImage icon = TryLoadImage(cfg.CustomAppIcon, "CustomAppIcon");
+                if (icon != null) { this.Icon = icon; }
+            }
+
+            // 顶栏徽标（原苏联位置）
+            if (!string.IsNullOrWhiteSpace(cfg.CustomBannerImage))
+            {
+                BitmapImage banner = TryLoadImage(cfg.CustomBannerImage, "CustomBannerImage");
+                if (banner != null) { this.ImgBanner.Source = banner; }
+            }
+        }
+
+        /// <summary>
+        /// 加载单张图片：相对路径基于 exe 目录；失败时记录 cfg 警告并返回 null（保留内置图）。
+        /// 使用 OnLoad 缓存选项，加载完成后立即释放文件句柄，避免自定义图片文件被进程锁定。
+        /// </summary>
+        private BitmapImage TryLoadImage(string configuredPath, string keyName)
+        {
+            string full = configuredPath.Trim();
+            if (!Path.IsPathRooted(full)) { full = Path.Combine(this.basePath, full); }
+            if (!File.Exists(full))
+            {
+                AppConfig.Current.Warnings.Add(string.Format(
+                    "Custom image '{0}' file not found ('{1}'); built-in image kept.", keyName, full));
+                return null;
+            }
+            try
+            {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.UriSource = new Uri(full, UriKind.Absolute);
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.EndInit();
+                bmp.Freeze(); // 跨线程安全，且不再绑定源文件
+                return bmp;
+            }
+            catch (Exception ex)
+            {
+                AppConfig.Current.Warnings.Add(string.Format(
+                    "Custom image '{0}' could not be loaded ('{1}'): {2}; built-in image kept.",
+                    keyName, full, ex.Message));
+                return null;
+            }
         }
 
         // ---- 开始执行：先弹确认对话框（列出所有修改类任务），确认后才执行 ----

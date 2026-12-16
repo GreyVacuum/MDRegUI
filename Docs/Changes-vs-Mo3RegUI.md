@@ -140,6 +140,16 @@
 
 验证：改动文件语法平衡、三语键仍 149×3 对齐；`push-to-github.bat` 与 `.gitignore` 变更不影响编译。**尚未提交/编译/发行**。
 
+## 新增功能：cfg 自定义图像（2026-12-16）
+
+相对上游 Mo3RegUI / 本工具此前版本，新增可由配置驱动的自定义图像能力（默认关闭，行为与旧版一致）：
+
+- `[General] EnableCustomImages=false`（默认）：完全使用内置图——`icon.ico`（医生应用图标）与 `soviet.png`（顶栏苏联徽标）。
+- 设为 `true` 后：`CustomAppIcon` 替换窗口 / 任务栏应用图标；`CustomBannerImage` 替换顶栏徽标。两项可只填其一。
+- 路径可为相对 exe 目录或绝对路径，支持 WPF 可解码的 png / ico / jpg / bmp 等格式。
+- 留空＝跳过该项（保留内置图，不告警）；仅当路径非空但文件不存在或解码失败时**回退内置图并在执行日志告警**，不会导致启动失败（`BitmapCacheOption.OnLoad` 加载后立即释放文件句柄）。
+- 改动文件：`AppConfig.cs`（字段/解析/已知键）、`MDRegUI.cfg`、`MainWindow.xaml`（徽标加 `x:Name`）、`MainWindow.xaml.cs`（`ApplyCustomImages`）、配置参考与 README。
+
 ## 许可证声明
 
 本程序为自由软件：你可以根据自由软件基金会发布的 GNU 通用公共许可证条款（许可证第 3 版，或你选择的任何更新版本）重新分发和 / 或修改它。本程序的发布出于实用目的，但**不作任何担保**；亦不暗含对适销性或特定用途适用性的担保。详情请参阅 GNU 通用公共许可证。

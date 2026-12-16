@@ -30,6 +30,12 @@ namespace MDRegUI.Config
         public bool ShowAuthor = true;
         public bool ShowGitHubLink = true;
 
+        // ---- [General] 自定义图像（默认关闭：EnableCustomImages=false 时使用程序内置图标）----
+        // 路径可为相对 exe 目录或绝对路径；留空 / 文件不存在 / 无法加载时回退内置图并在日志警告。
+        public bool EnableCustomImages = false;
+        public string CustomAppIcon = "";      // 替换 icon.ico（窗口图标）
+        public string CustomBannerImage = "";  // 替换 soviet.png（顶栏徽标）
+
         // ---- [Tasks] 默认勾选 ----
         public Dictionary<string, bool> TaskDefaults = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
@@ -98,6 +104,7 @@ namespace MDRegUI.Config
                         "Language", "GameName", "LauncherExeName", "GameExeName", "SecondaryGameExeName",
                         "GameConfigIniName", "RequireBlowfishRegistration", "CheckNonAsciiUsername",
                         "FirewallRulePrefix", "ShowSourceProject", "ShowAuthor", "ShowGitHubLink",
+                        "EnableCustomImages", "CustomAppIcon", "CustomBannerImage",
                     }
                 },
                 {
@@ -149,6 +156,12 @@ namespace MDRegUI.Config
                             case "showsourceproject": ShowSourceProject = ParseBool(v, ShowSourceProject); break;
                             case "showauthor": ShowAuthor = ParseBool(v, ShowAuthor); break;
                             case "showgithublink": ShowGitHubLink = ParseBool(v, ShowGitHubLink); break;
+                            case "enablecustomimages": EnableCustomImages = ParseBool(v, EnableCustomImages); break;
+                            // 路径值专用剥离：只认「空白+分号」为行尾注释。
+                            // 不能用 StripInlineComment（它会把合法路径中的 '#' 当注释），
+                            // 也不能原样 Trim（会把行尾注释算进路径导致文件找不到）。
+                            case "customappicon": CustomAppIcon = StripPathComment(value); break;
+                            case "custombannerimage": CustomBannerImage = StripPathComment(value); break;
                         }
                         break;
                     case "tasks":
@@ -203,6 +216,24 @@ namespace MDRegUI.Config
             {
                 char c = value[i];
                 if ((c == ';' || c == '#') && i > 0 && char.IsWhiteSpace(value[i - 1]))
+                {
+                    return value.Substring(0, i).Trim();
+                }
+            }
+            return value.Trim();
+        }
+
+        /// <summary>
+        /// 路径值专用：仅把「空白 + 分号 ;」视为行尾注释并剥离。
+        /// Windows 路径中分号非法（可作可靠分隔），但 '#' 合法（目录名可含 #），
+        /// 故不能复用 StripInlineComment（后者会误伤 '#'）。
+        /// </summary>
+        private static string StripPathComment(string value)
+        {
+            if (value == null) { return ""; }
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (value[i] == ';' && i > 0 && char.IsWhiteSpace(value[i - 1]))
                 {
                     return value.Substring(0, i).Trim();
                 }

@@ -36,7 +36,7 @@
                     <ColumnDefinition Width="*" />    <!-- 标题 -->
                     <ColumnDefinition Width="Auto" /> <!-- 右侧工具区（主题/语言 + 署名，上下两行） -->
                 </Grid.ColumnDefinitions>
-                <Image Grid.Column="0" Source="pack://application:,,,/MDRegUI;component/Icons/soviet.png"
+                <Image x:Name="ImgBanner" Grid.Column="0" Source="pack://application:,,,/MDRegUI;component/Icons/soviet.png"
                        Width="46" Height="46" Margin="0,0,10,0" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock x:Name="LblTitle" FontSize="15" FontWeight="Bold"

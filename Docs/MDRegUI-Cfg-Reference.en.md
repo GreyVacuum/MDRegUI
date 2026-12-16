@@ -27,6 +27,9 @@ edits to adapt the tool — **no source code changes required**.
 | `CheckNonAsciiUsername` | UserName task check | None |
 | `FirewallRulePrefix` | Firewall rule names created / restored by prefix | None |
 | `ShowSourceProject` / `ShowAuthor` / `ShowGitHubLink` | UI attribution visibility (each independent; LICENSE & docs always ship) | None |
+| `EnableCustomImages` | Custom-image master switch (default `false` = built-in images) | None (invalid value falls back to false with a warning) |
+| `CustomAppIcon` | Replace the `icon.ico` application icon (only when `EnableCustomImages=true`) | None (invalid path / decode failure falls back to built-in with a warning) |
+| `CustomBannerImage` | Replace the `soviet.png` top-bar emblem (only when `EnableCustomImages=true`) | None (invalid path / decode failure falls back to built-in with a warning) |
 | `MaxGameResolution` / `FallbackGameResolution` | Resolution task cap & fallback | None (format `WxH`; separator `x` / `X` / `×` accepted; invalid values fall back to default with a log warning) |
 | `ForegroundLockTimeoutMs` | ForegroundLockTimeout target value (ms) | None |
 | `CnCDDrawDllName` / `CnCDDrawIniName` | Renderer deployment & RemoveZoneIdentifier | None |
@@ -55,6 +58,10 @@ FirewallRulePrefix=MDRegUI
 ShowSourceProject=true
 ShowAuthor=true
 ShowGitHubLink=true
+; Custom images (default off = built-in icon.ico doctor icon / soviet.png emblem)
+EnableCustomImages=false
+; CustomAppIcon=MyImages\my-doctor.ico
+; CustomBannerImage=MyImages\my-banner.png
 
 [Tasks]
 BasicInfo=true
@@ -109,3 +116,11 @@ RetentionRuns=0
   state first, so restore itself is undoable.
 - **Attribution keys** hide UI elements only. GPLv3 requires the LICENSE file and
   `Docs/Changes-vs-Mo3RegUI.md` to ship with any distribution regardless.
+- **Custom images**: `EnableCustomImages=false` (default) uses built-in images
+  exclusively (`icon.ico` doctor icon + `soviet.png` top-bar emblem). When set to
+  `true`, `CustomAppIcon` replaces the window/taskbar icon and `CustomBannerImage`
+  replaces the top-bar emblem; either may be left unset. Paths may be relative to
+  the exe directory or absolute, in any WPF-decodable format (png/ico/jpg/bmp).
+  **An empty path is skipped silently (built-in image kept, no warning); only a
+  non-empty path that is missing or undecodable falls back with a log warning.**
+  Restart the program for changes to take effect.

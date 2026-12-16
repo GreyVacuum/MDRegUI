@@ -152,6 +152,16 @@ Re-verified as **false positives, not changed** (2 items):
 
 Verification: changed files are syntactically balanced; three-language keys remain aligned at 149×3; the `push-to-github.bat` and `.gitignore` changes do not affect compilation. **Not committed, compiled, or released.**
 
+## New Feature: Config-Driven Custom Images (2026-12-16)
+
+Added configuration-driven custom image support relative to upstream Mo3RegUI and prior versions of this tool (disabled by default, so behavior is unchanged):
+
+- `[General] EnableCustomImages=false` (default): use built-in images exclusively — `icon.ico` (doctor application icon) and `soviet.png` (top-bar Soviet emblem).
+- When set to `true`: `CustomAppIcon` replaces the window/taskbar application icon; `CustomBannerImage` replaces the top-bar emblem. Either may be specified alone.
+- Paths may be relative to the exe directory or absolute, supporting any WPF-decodable format (png / ico / jpg / bmp, etc.).
+- An empty path is skipped (built-in image kept, no warning); only a non-empty path that is missing or undecodable **falls back to the built-in image and emits a log warning** without failing startup (loaded with `BitmapCacheOption.OnLoad`, releasing the file handle immediately).
+- Changed files: `AppConfig.cs` (fields/parsing/known keys), `MDRegUI.cfg`, `MainWindow.xaml` (emblem given `x:Name`), `MainWindow.xaml.cs` (`ApplyCustomImages`), the config reference and READMEs.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

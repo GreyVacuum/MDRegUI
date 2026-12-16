@@ -24,6 +24,7 @@ MDRegUI is a one-click tool for RA2/YR mod packs and players: it writes game reg
 | ✅ **Day/night theme** | 🌙/☀️ one-click toggle, remembered |
 | ✅ **Silent mode** | `/silent` command-line switch for pack installer scripts (cfg defaults + auto backup + auto log) |
 | ✅ **Auto-save log** | Every run's log is saved to `Logs\` |
+| ✅ **Custom images** | Enable `EnableCustomImages` in `MDRegUI.cfg` to replace the app icon and top-bar emblem (off by default — built-in images used) |
 
 ## Usage
 
