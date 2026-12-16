@@ -212,7 +212,7 @@
                 <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center"
                             Margin="2,8,2,0">
                     <CheckBox x:Name="ChkAutoSaveLog" VerticalAlignment="Center"
-                              IsChecked="{Binding AutoSaveLog, Mode=TwoWay}">
+                              IsChecked="{Binding AutoSaveLogEnabled, Mode=TwoWay}">
                         <TextBlock x:Name="LblAutoSaveLog" FontSize="10"
                                    Foreground="{DynamicResource BrTextSecondary}" />
                     </CheckBox>
