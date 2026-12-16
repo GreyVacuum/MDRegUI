@@ -27,7 +27,7 @@ namespace MDRegUI.View
             int fileCount = count - registryCount;
             dlg.LblTitle.Text = Strings.T("ConfirmTitle");
             dlg.LblIntro.Text = Strings.F("ConfirmIntro", count, registryCount + fileCount);
-            dlg.LblBackupNote.Text = Strings.F("BackupSummary", count, "Backup\\");
+            dlg.LblBackupNote.Text = Strings.F("ConfirmBackupNote", count);
             dlg.BtnBack.Content = Strings.T("ConfirmBtnBack");
             dlg.BtnConfirm.Content = Strings.T("ConfirmBtnRun");
             return dlg.ShowDialog() == true;

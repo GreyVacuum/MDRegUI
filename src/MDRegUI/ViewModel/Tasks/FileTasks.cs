@@ -100,7 +100,10 @@ namespace MDRegUI.ViewModel.Tasks
 
             ScreenResolution finalResolution;
             {
-                finalResolution = hostResolution.Fits(maxResolution) ? hostResolution : fallbackResolutionIfTooLarge;
+                // 与上游一致：maxResolution.Fits(hostResolution) = 上限能否容纳桌面。
+                // 能容纳（桌面 ≤ 1920x1200）→ 用桌面原生分辨率；否则回退 1920x1080。
+                // 注意方向不可写反：host.Fits(max) 含义相反，会把超大分辨率写进游戏或误回退。
+                finalResolution = maxResolution.Fits(hostResolution) ? hostResolution : fallbackResolutionIfTooLarge;
             }
 
             lock (Locks.GameConfigIni)

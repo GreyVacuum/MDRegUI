@@ -49,7 +49,9 @@
     <Resource Include="Icons\icon.ico" />
     <Resource Include="Icons\soviet.png" />
     <Resource Include="Icons\github-mark.png" />
+    <Resource Include="Icons\github-mark-white.png" />
     <Resource Include="Icons\log.png" />
+    <Resource Include="Icons\log-white.png" />
     <Resource Include="Icons\log.svg" />
   </ItemGroup>
   <ItemGroup>
@@ -80,10 +82,10 @@
     <Compile Include="ViewModel\Tasks\FileTasks.cs" />
   </ItemGroup>
   <ItemGroup>
-    <Page Include="App.xaml">
+    <ApplicationDefinition Include="App.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
-    </Page>
+    </ApplicationDefinition>
     <Page Include="Themes\Dark.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>

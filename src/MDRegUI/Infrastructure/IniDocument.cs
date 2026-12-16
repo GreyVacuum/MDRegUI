@@ -22,7 +22,6 @@ namespace MDRegUI.Infrastructure
         public sealed class Section
         {
             public string Name;
-            public List<string> Preamble = new List<string>();   // 区头前的注释/空行
             public List<Entry> Entries = new List<Entry>();
             public Entry GetOrAdd(string key)
             {
@@ -109,15 +108,19 @@ namespace MDRegUI.Infrastructure
                     int end = trimmed.IndexOf(']');
                     string name = trimmed.Substring(1, end - 1).Trim();
                     Section s;
-                    if (!doc.Sections.TryGetValue(name, out s))
+                    if (doc.Sections.TryGetValue(name, out s))
+                    {
+                        // 重复区头：只把当前区切换到已存在的区，不再向 Lines 追加。
+                        // 否则每次写回都会复制一份区，导致 [Video] 等区头指数级累积。
+                        doc.CurrentSection = s;
+                    }
+                    else
                     {
                         s = new Section { Name = name };
                         doc.Sections[name] = s;
+                        doc.Lines.Add(s);
+                        doc.CurrentSection = s;
                     }
-                    // 区头行作为该区的前导行记录，保持原样写出
-                    s.Preamble.Add(line);
-                    doc.Lines.Add(s);
-                    doc.CurrentSection = s;
                     continue;
                 }
                 int eq = line.IndexOf('=');
@@ -125,7 +128,16 @@ namespace MDRegUI.Infrastructure
                 {
                     string key = line.Substring(0, eq).Trim();
                     string value = line.Substring(eq + 1).Trim();
-                    doc.CurrentSection.Entries.Add(new Entry { Key = key, LowerKey = key.ToLowerInvariant(), Value = value, Modified = false });
+                    // 区内重复键：更新首个匹配项而非再追加一条，避免同名键反复写入。
+                    Entry existing;
+                    if (doc.CurrentSection.TryGet(key, out existing))
+                    {
+                        existing.Value = value;
+                    }
+                    else
+                    {
+                        doc.CurrentSection.Entries.Add(new Entry { Key = key, LowerKey = key.ToLowerInvariant(), Value = value, Modified = false });
+                    }
                 }
                 else
                 {
@@ -137,29 +149,32 @@ namespace MDRegUI.Infrastructure
 
         public override string ToString()
         {
-            var sb = new StringBuilder();
-            bool firstBlock = true;
+            // 逐行输出：区头由这里统一生成一次（Parse 不再把区头行塞进 Preamble），
+            // 避免"区头重复 + 尾部空行"在反复读写中累积。
+            var output = new List<string>();
             foreach (object line in Lines)
             {
                 var s = line as Section;
                 if (s != null)
                 {
-                    if (!firstBlock) { sb.AppendLine(); }
-                    firstBlock = false;
-                    foreach (string p in s.Preamble) { sb.AppendLine(p); }
-                    sb.Append('[').Append(s.Name).AppendLine("]");
+                    output.Add("[" + s.Name + "]");
                     foreach (var e in s.Entries)
                     {
-                        sb.Append(e.Key).Append('=').AppendLine(e.Value);
+                        output.Add(e.Key + "=" + e.Value);
                     }
                 }
                 else
                 {
-                    if (!firstBlock) { /* 原样行直接写 */ }
-                    sb.AppendLine((string)line);
+                    output.Add((string)line);
                 }
             }
-            return sb.ToString();
+            // 去掉末尾因文本分割产生的多余空行，最多保留一个结尾换行。
+            while (output.Count > 0 && output[output.Count - 1].Length == 0)
+            {
+                output.RemoveAt(output.Count - 1);
+            }
+            if (output.Count == 0) { return ""; }
+            return string.Join("\n", output) + "\n";
         }
 
         public static string ReadFile(string path)

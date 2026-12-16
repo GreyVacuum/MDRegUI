@@ -73,12 +73,25 @@ namespace MDRegUI.View
         /// <summary>一个备份批次。</summary>
         private sealed class BatchViewModel : INotifyPropertyChanged
         {
-            public string Header;
+            public string Header; // 分组 key：批次目录名（保持原样，用于分组匹配）
             public List<RestoreItemViewModel> Items;
+
+            // P4：批次头显示文案，用上已定义却未使用的 RestoreBatchHeader（三语）。
+            // 保留 Header 纯作 key，显示走 DisplayHeader，避免破坏 b.Header == item.BatchName 的分组匹配。
+            public string DisplayHeader
+            {
+                get { return Strings.F("RestoreBatchHeader", this.Header, this.Items.Count); }
+            }
 
             public bool AllChecked
             {
-                get { return this.Items.All(i => i.Selected); }
+                // P2：只统计"可还原"项。已一致项恒不可选，若计入则 All() 永远 false，
+                // 批次头全选框点选后会被 WPF 弹回未勾选。
+                get
+                {
+                    var restorable = this.Items.Where(i => i.CanRestore).ToList();
+                    return restorable.Count > 0 && restorable.All(i => i.Selected);
+                }
                 set
                 {
                     foreach (var i in this.Items)
@@ -147,7 +160,6 @@ namespace MDRegUI.View
             this.LblUndoNote.Text = Strings.T("RestoreUndoNote");
             this.BtnSelectAll.Content = Strings.T("RestoreBtnSelectAll");
             this.BtnDiffOnly.Content = Strings.T("RestoreBtnDiffOnly");
-            this.BtnRun.Content = Strings.T("RestoreBtnRun");
             this.BtnCancel.Content = Strings.T("RestoreBtnCancel");
         }
 
@@ -158,7 +170,8 @@ namespace MDRegUI.View
 
         private void BtnSelectAll_Click(object sender, RoutedEventArgs e)
         {
-            foreach (var i in this.AllItems()) { i.Selected = true; }
+            // P3：只勾选可还原项，避免"已一致·无需还原"项显示灰色勾选造成误解。
+            foreach (var i in this.AllItems()) { if (i.CanRestore) { i.Selected = true; } }
             this.UpdateRestoreCount();
         }
 
@@ -212,7 +225,7 @@ namespace MDRegUI.View
         private void UpdateRestoreCount()
         {
             int n = this.AllItems().Count(i => i.Selected && i.CanRestore);
-            this.BtnRun.Content = Strings.T("RestoreBtnRun") + " (" + n + ")";
+            this.BtnRun.Content = Strings.F("RestoreBtnRun", n);
         }
     }
 }

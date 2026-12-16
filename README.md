@@ -1,17 +1,18 @@
 # MDRegUI — MD 注册机
 
-> Red Alert 2 / Yuri's Revenge mod 注册与环境修复工具。
-> A registration & environment repair tool for Red Alert 2 / Yuri's Revenge mods.
+> 语言：[**简体中文**](README.md) · [English](README.en.md)
+
+> 《红色警戒 2：尤里的复仇》mod 注册与环境修复工具。
 >
-> **基于 (based on)** [SadPencil/Mo3RegUI](https://github.com/SadPencil/Mo3RegUI) · GNU GPLv3
-> **作者 / Authors**: SadPencil (upstream) / **GreyVacuum** (this fork)
+> **项目主页**：https://github.com/GreyVacuum/MDRegUI
+> **基于** [SadPencil/Mo3RegUI](https://github.com/SadPencil/Mo3RegUI) · GNU GPLv3
+> **作者**：SadPencil（上游） / **GreyVacuum**（本派生项目）
 
 ---
 
 ## 简介
 
-MDRegUI 面向 RA2/YR mod 整合包与玩家，一键完成游戏注册表写入、系统环境修复与
-游戏配置初始化。相比上游 Mo3RegUI，本项目的核心升级：
+MDRegUI 面向 RA2/YR mod 整合包与玩家，一键完成游戏注册表写入、系统环境修复与游戏配置初始化。相比上游 Mo3RegUI，本项目的核心升级：
 
 | 能力 | 说明 |
 |---|---|
@@ -29,17 +30,16 @@ MDRegUI 面向 RA2/YR mod 整合包与玩家，一键完成游戏注册表写入
 1. 将 `MDRegUI.exe`（含 `MDRegUI.cfg`）放入 **游戏目录**（与 `gamemd.exe` 同目录）。
 2. 双击运行，勾选需要的任务，点击 **▶ 开始执行**。
 3. 修改类任务执行前会自动备份到 `Backup\`；点击 **↺ 还原备份** 可按批次逐项还原。
-4. 整合包脚本：`MDRegUI.exe /silent`。
+4. 整合包脚本调用：`MDRegUI.exe /silent`。
 
 ## 构建
 
-- Visual Studio 2019/2022 打开 `MDRegUI.sln`，目标 **.NET Framework 4.0 / AnyCPU**。
+- 用 Visual Studio 2019/2022 打开 `MDRegUI.sln`，目标 **.NET Framework 4.0 / AnyCPU**。
 - **零 NuGet 依赖**（本地化字符串表与 INI 解析器均为内嵌实现），克隆即可编译。
 
 ## 配置
 
-详见 [Docs/MDRegUI-Cfg-Reference.md](Docs/MDRegUI-Cfg-Reference.md)（含全键参考与
-生效性表）。核心要点：
+详见 [Docs/MDRegUI-Cfg-Reference.md](Docs/MDRegUI-Cfg-Reference.md)（含全部配置项参考与生效性表）。核心要点：
 
 - `MDRegUI.cfg` — 作者手写，mod 适配的唯一入口；未知键会告警。
 - `MDRegUI.ini` — 程序自动维护（勾选记忆 / 主题），可随时删除。

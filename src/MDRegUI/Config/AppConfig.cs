@@ -157,8 +157,14 @@ namespace MDRegUI.Config
                     case "taskparams":
                         switch (key.ToLowerInvariant())
                         {
-                            case "maxgameresolution": MaxGameResolution = v; break;
-                            case "fallbackgameresolution": FallbackGameResolution = v; break;
+                            case "maxgameresolution":
+                                if (ScreenResolution.TryParse(v, out _)) { MaxGameResolution = v; }
+                                else { Warnings.Add(string.Format("Invalid MaxGameResolution '{0}'; default kept.", v)); }
+                                break;
+                            case "fallbackgameresolution":
+                                if (ScreenResolution.TryParse(v, out _)) { FallbackGameResolution = v; }
+                                else { Warnings.Add(string.Format("Invalid FallbackGameResolution '{0}'; default kept.", v)); }
+                                break;
                             case "foregroundlocktimeoutms": ForegroundLockTimeoutMs = ParseInt(v, ForegroundLockTimeoutMs); break;
                             case "cncddrawdllname": CnCDDrawDllName = v; break;
                             case "cncddrawininame": CnCDDrawIniName = v; break;

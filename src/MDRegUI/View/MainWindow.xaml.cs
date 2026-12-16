@@ -33,7 +33,6 @@ namespace MDRegUI.View
             InitializeComponent();
             this.InitLanguageCombo();
             this.ApplyLanguage();
-            this.LoadTaskGroups();
             this.viewModel.ApplyRetentionOnStartup();
             this.viewModel.ReportConfigWarnings();
         }
@@ -51,14 +50,6 @@ namespace MDRegUI.View
             {
                 this.BtnRun.Content = this.viewModel.RunButtonText;
             }
-        }
-
-        // ---- 分组视图 ----
-        private void LoadTaskGroups()
-        {
-            var view = (ListCollectionView)CollectionViewSource.GetDefaultView(this.viewModel.Tasks);
-            view.GroupDescriptions.Add(new PropertyGroupDescription("GroupKey"));
-            this.LstTasks.ItemsSource = view;
         }
 
         // ---- 语言下拉框 ----
@@ -93,7 +84,7 @@ namespace MDRegUI.View
 
         private void UpdateThemeButton()
         {
-            this.BtnTheme.Content = ThemeManager.Current == ThemeManager.Light ? "☀" : "🌙";
+            this.BtnTheme.Content = ThemeManager.Current == ThemeManager.Light ? "☀" : "☾";
         }
 
         // ---- 语言相关标签刷新 ----
@@ -103,7 +94,9 @@ namespace MDRegUI.View
             this.LblSubtitle.Text = this.viewModel.AppSubtitle;
             this.LblAuthor.Text = this.viewModel.AuthorDisplay;
             this.LblAuthor.Visibility = this.viewModel.ShowAuthor ? Visibility.Visible : Visibility.Collapsed;
-            this.LblTaskList.Text = Strings.T("TaskListHeader");
+            this.LblTaskList.Text = Strings.F("TaskListHeader", this.viewModel.Tasks.Count);
+            this.LblSelectAll.Text = Strings.T("SelectAll");
+            this.ChkSelectAll.ToolTip = Strings.T("SelectAllTip");
             this.LblLog.Text = Strings.T("LogHeader");
             this.LblLogHint.Text = Strings.T("LogHint");
             this.LblHint.Text = Strings.T("HintHover");

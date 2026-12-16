@@ -20,9 +20,32 @@ namespace MDRegUI.Infrastructure
 
         public ScreenResolution(string resolution)
         {
-            var parts = resolution.Trim().Split('x');
-            this.Width = int.Parse(parts[0], CultureInfo.InvariantCulture);
-            this.Height = int.Parse(parts[1], CultureInfo.InvariantCulture);
+            ScreenResolution parsed;
+            if (!TryParse(resolution, out parsed))
+            {
+                throw new FormatException("Invalid resolution string: " + resolution);
+            }
+            this.Width = parsed.Width;
+            this.Height = parsed.Height;
+        }
+
+        /// <summary>
+        /// 健壮解析：兼容 x / X / × 三种分隔符；任一维非法或 ≤0 返回 false。
+        /// 供配置层校验 MaxGameResolution / FallbackGameResolution，避免玩家手改 cfg 时崩溃。
+        /// </summary>
+        public static bool TryParse(string resolution, out ScreenResolution result)
+        {
+            result = null;
+            if (string.IsNullOrWhiteSpace(resolution)) { return false; }
+            string normalized = resolution.Trim().Replace('X', 'x').Replace('×', 'x');
+            var parts = normalized.Split(new char[] { 'x' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) { return false; }
+            int w, h;
+            if (!int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out w)) { return false; }
+            if (!int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out h)) { return false; }
+            if (w <= 0 || h <= 0) { return false; }
+            result = new ScreenResolution(w, h);
+            return true;
         }
 
         public override string ToString() { return this.Width + "x" + this.Height; }

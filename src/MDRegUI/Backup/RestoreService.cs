@@ -223,17 +223,20 @@ namespace MDRegUI.Backup
 
         private static RegistryKey OpenKey(string hive, string keyPath, bool writable)
         {
+            // 关键修复：尊重 writable 语义。
+            // - 只读（CheckIdentical 一致性判定）必须用 OpenSubKey，键不存在时返回 null，
+            //   绝不创建——否则光是打开还原界面就会凭空新建注册表项，污染系统。
+            // - 可写（Restore 回写原值）用 CreateSubKey，以便键被删后仍能重建还原。
+            // 旧实现无论读写都 CreateSubKey，是"备份/还原行为无法理解"的根因之一。
+            RegistryKey baseKey;
             if (hive == "HKLM32")
-            {
-                return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32)
-                    .CreateSubKey(keyPath);
-            }
-            if (hive == "HKLM")
-            {
-                return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Default)
-                    .CreateSubKey(keyPath);
-            }
-            return Registry.CurrentUser.CreateSubKey(keyPath);
+                baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+            else if (hive == "HKLM")
+                baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Default);
+            else
+                baseKey = Registry.CurrentUser;
+
+            return writable ? baseKey.CreateSubKey(keyPath) : baseKey.OpenSubKey(keyPath, false);
         }
 
         private static void SetRegistryValue(RegistryKey key, string name, string text, string kindText)

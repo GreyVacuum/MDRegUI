@@ -89,7 +89,21 @@ namespace MDRegUI.ViewModel.Tasks
         {
             foreach (string name in valueNames)
             {
-                ctx.Backup.SnapshotRegistryValue(this.TaskId, "HKLM32", keyPath, name, Strings.T("Backup_Desc_Serial"));
+                ctx.Backup.SnapshotRegistryValue(this.TaskId, "HKLM32", keyPath, name, Strings.T(DescribeValue(name)));
+            }
+        }
+
+        /// <summary>还原界面按值名显示对应人话描述，避免 5 个值都写成"游戏序列号"。</summary>
+        private static string DescribeValue(string valueName)
+        {
+            switch (valueName)
+            {
+                case "Serial": return "Backup_Desc_Serial";
+                case "Name": return "Backup_Desc_Name";
+                case "InstallPath": return "Backup_Desc_InstallPath";
+                case "SKU": return "Backup_Desc_Sku";
+                case "Version": return "Backup_Desc_Version";
+                default: return "Backup_Desc_Serial";
             }
         }
     }
@@ -286,7 +300,8 @@ namespace MDRegUI.ViewModel.Tasks
                 }
                 else
                 {
-                    TaskReporter.Warn(this, Strings.F("ProcessMitigationTask_UnrecognizedBoolean", stdOutIsNumeric.ToString()));
+                    TaskReporter.Warn(this, Strings.F("ProcessMitigationTask_UnrecognizedBoolean",
+                        string.IsNullOrWhiteSpace(stdOut) ? "(empty)" : stdOut.Trim()));
                 }
             }
         }

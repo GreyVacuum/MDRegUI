@@ -128,19 +128,10 @@ namespace MDRegUI.ViewModel.Tasks
                     {
                         worker.ReportProgress(0, te);
                     };
-                    try
-                    {
-                        captured.Task.DoWork(ctx);
-                    }
-                    catch (Exception ex)
-                    {
-                        string text = ex is LocalizedException ? ((LocalizedException)ex).LocalizedText : ex.Message;
-                        worker.ReportProgress(0, new TaskMessageEventArgs
-                        {
-                            Level = MessageLevel.Critical,
-                            Text = Strings.F("TaskManager_ExecutionFailed", text),
-                        });
-                    }
+                    // 与上游 RELEASE 一致：不在此处吞异常。让异常冒泡到 BackgroundWorker，
+                    // 由 RunWorkerCompleted 的 e.Error 统一报一条失败消息；否则 e.Error 为 null，
+                    // 会额外误报"执行完成"，与"执行失败"自相矛盾、误导使用者。
+                    captured.Task.DoWork(ctx);
                 };
 
                 worker.ProgressChanged += (object sender, ProgressChangedEventArgs e) =>

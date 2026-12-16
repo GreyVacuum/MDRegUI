@@ -1,0 +1,128 @@
+name: Build & Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0). Leave empty to use run number.'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Determine release tag
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          } elseif ("${{ inputs.tag }}") {
+            $tag = "${{ inputs.tag }}"
+          } else {
+            $tag = "v1.0.0-run${{ github.run_number }}"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "Release tag: $tag"
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Install .NET Framework 4.0 reference assemblies
+        shell: pwsh
+        run: |
+          # windows-2022 no longer ships the v4.0 targeting pack (MSB3644).
+          # Use the official reference-assemblies NuGet package instead.
+          nuget install Microsoft.NETFramework.ReferenceAssemblies.net40 -Version 1.0.3 `
+            -OutputDirectory packages -NonInteractive -Source https://api.nuget.org/v3/index.json
+          $pkg = Get-ChildItem packages -Directory `
+            -Filter "Microsoft.NETFramework.ReferenceAssemblies.net40.*" | Select-Object -First 1
+          if (-not $pkg) { throw "Failed to install net40 reference assemblies" }
+          $root = Join-Path $pkg.FullName "build"
+          if (-not (Test-Path (Join-Path $root ".NETFramework/v4.0/PresentationFramework.dll"))) {
+            throw "net40 WPF reference assemblies missing under $root"
+          }
+          "TFM_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "TargetFrameworkRootPath=$root"
+
+      - name: Restore NuGet
+        shell: pwsh
+        run: |
+          nuget restore MDRegUI.sln -NonInteractive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build (Release / AnyCPU)
+        shell: pwsh
+        run: |
+          msbuild MDRegUI.sln /p:Configuration=Release /p:Platform="Any CPU" `
+            /p:TargetFrameworkRootPath="$env:TFM_ROOT" /m /verbosity:minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify build output
+        shell: pwsh
+        run: |
+          $exe = "src/MDRegUI/bin/Release/MDRegUI.exe"
+          if (-not (Test-Path $exe)) { throw "Build failed: $exe not found" }
+          Write-Host "Build OK: $exe"
+          Get-Item $exe | Select-Object FullName, Length, LastWriteTime
+
+      - name: Assemble release package
+        id: package
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $stage = "release-stage"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+
+          # 核心运行文件
+          Copy-Item "src/MDRegUI/bin/Release/MDRegUI.exe" $stage
+          if (Test-Path "src/MDRegUI/bin/Release/MDRegUI.exe.config") {
+            Copy-Item "src/MDRegUI/bin/Release/MDRegUI.exe.config" $stage
+          }
+          Copy-Item "src/MDRegUI/MDRegUI.cfg" $stage
+
+          # 合规文件：LICENSE + 双语文档
+          Copy-Item "LICENSE" $stage
+          New-Item -ItemType Directory -Force -Path "$stage/Docs" | Out-Null
+          Copy-Item "Docs/*" "$stage/Docs/"
+          Copy-Item "README.md" $stage
+          Copy-Item "README.en.md" $stage
+
+          # 打包
+          $zip = "MDRegUI-$tag.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          "zip=$zip" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "Package: $zip"
+          Get-ChildItem $stage -Recurse | Select-Object FullName, Length
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: MDRegUI ${{ steps.meta.outputs.tag }}
+          body: |
+            ## MDRegUI ${{ steps.meta.outputs.tag }}
+
+            RA2/YR mod 注册与环境修复工具（基于 SadPencil/Mo3RegUI，GPLv3）。
+
+            ### 下载
+            - **MDRegUI-${{ steps.meta.outputs.tag }}.zip** — 完整运行包（exe + cfg + LICENSE + 中英文档），解压即用。
+
+            ### 使用
+            将 `MDRegUI.exe` 与 `MDRegUI.cfg` 放入游戏目录（与 `gamemd.exe` 同目录），双击运行。
+
+            详见包内 `README.md`（中文）/ `README.en.md`（English）。
+          files: ${{ steps.package.outputs.zip }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true

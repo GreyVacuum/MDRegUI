@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -32,6 +33,10 @@ namespace MDRegUI.ViewModel
         public ObservableCollection<TaskCheckItem> Tasks { get; private set; }
         public ObservableCollection<MessageItemViewModel> Messages { get; private set; }
         public ReadOnlyObservableCollection<MessageItemViewModel> MessagesView { get; private set; }
+        public ObservableCollection<TaskGroupViewModel> TaskGroups { get; private set; }
+
+        // 三个固定分组（顺序即 UI 顺序），供"每组全选"使用
+        private static readonly TaskGroup[] GroupOrder = new[] { TaskGroup.Diagnostics, TaskGroup.Registry, TaskGroup.File };
 
         public MainWindowViewModel(string basePath, string gameDir)
         {
@@ -42,12 +47,20 @@ namespace MDRegUI.ViewModel
             this.Messages = new ObservableCollection<MessageItemViewModel>();
             this.MessagesView = new ReadOnlyObservableCollection<MessageItemViewModel>(this.Messages);
 
+            // 先建三个分组，再把任务按组挂入（用于每组三态全选）
+            this.TaskGroups = new ObservableCollection<TaskGroupViewModel>();
+            foreach (var g in GroupOrder) { this.TaskGroups.Add(new TaskGroupViewModel(g)); }
+
             foreach (var def in TaskCatalog.All)
             {
                 bool check = UiState.Current.HasTaskChecks
                     ? (UiState.Current.TaskChecks.ContainsKey(def.Id) ? UiState.Current.TaskChecks[def.Id] : AppConfig.Current.GetTaskDefault(def.Id))
                     : AppConfig.Current.GetTaskDefault(def.Id);
-                this.Tasks.Add(new TaskCheckItem { Definition = def, IsChecked = check });
+                var item = new TaskCheckItem { Definition = def, IsChecked = check };
+                this.Tasks.Add(item);
+                this.FindGroup(def.Group).Items.Add(item);
+                // 单个任务勾选变化 → 联动本组三态 + 全局三态
+                item.PropertyChanged += this.TaskItem_PropertyChanged;
             }
 
             this.RunCommand = new RelayCommand(this.Run, () => !this.IsRunning);
@@ -87,7 +100,7 @@ namespace MDRegUI.ViewModel
         }
         public bool HasBackupSummary { get { return !string.IsNullOrEmpty(this.backupSummary); } }
 
-        public string RepoUri { get { return "https://github.com/SadPencil/Mo3RegUI"; } }
+        public string RepoUri { get { return "https://github.com/GreyVacuum/MDRegUI"; } }
 
         public ICommand RunCommand { get; private set; }
         public ICommand SaveLogCommand { get; private set; }
@@ -102,6 +115,7 @@ namespace MDRegUI.ViewModel
             OnPropertyChanged("RunButtonText");
             OnPropertyChanged("BackupSummary");
             foreach (var t in this.Tasks) { t.RefreshDisplay(); }
+            foreach (var g in this.TaskGroups) { g.RefreshHeader(); }
             foreach (var m in this.Messages) { m.RefreshDisplay(); }
         }
 
@@ -128,8 +142,49 @@ namespace MDRegUI.ViewModel
             return this.Tasks.Count(t => t.IsChecked);
         }
 
+        private TaskGroupViewModel FindGroup(TaskGroup group)
+        {
+            foreach (var g in this.TaskGroups) { if (g.Group == group) { return g; } }
+            return null;
+        }
+
+        private void TaskItem_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName != "IsChecked") { return; }
+            var item = sender as TaskCheckItem;
+            if (item != null)
+            {
+                var g = this.FindGroup(item.Group);
+                if (g != null) { g.RefreshAllChecked(); }
+            }
+            this.OnPropertyChanged("IsAllChecked");
+        }
+
+        /// <summary>全局三态全选：true=全选，false=全不选，null=部分选中。</summary>
+        public bool? IsAllChecked
+        {
+            get
+            {
+                int n = this.GetCheckedCount();
+                if (n == 0) { return false; }
+                if (n == this.Tasks.Count) { return true; }
+                return null;
+            }
+            set
+            {
+                if (value == null) { return; } // 三态灰态时不改动
+                bool check = value.Value;
+                foreach (var t in this.Tasks) { t.IsChecked = check; }
+                foreach (var g in this.TaskGroups) { g.RefreshAllChecked(); }
+                this.OnPropertyChanged("IsAllChecked");
+            }
+        }
+
         public void Run()
         {
+            // 防重入：Command 与 Click 若被同时触发，或静默/手动路径叠加，
+            // 绝不允许第二次启动覆盖正在运行的批次（会导致备份清单错乱、任务重复执行）。
+            if (this.IsRunning) { return; }
             var selected = this.Tasks.Where(t => t.IsChecked)
                 .Select(t => new TaskInstance { Task = t.Definition.Create() })
                 .ToList();
@@ -245,7 +300,7 @@ namespace MDRegUI.ViewModel
                 {
                     case MessageLevel.Warning: icon = "⚠"; break;
                     case MessageLevel.Error: icon = "✖"; break;
-                    case MessageLevel.Critical: icon = "💥"; break;
+                    case MessageLevel.Critical: icon = "‼"; break;
                     default: icon = "✔"; break;
                 }
                 if (m.Text.Length > 0) { sb.AppendLine("- " + icon + " " + m.Text); }

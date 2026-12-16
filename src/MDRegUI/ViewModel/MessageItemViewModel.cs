@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.ComponentModel;
 using MDRegUI.Localization;
 using MDRegUI.ViewModel.Tasks;
 
@@ -66,5 +68,43 @@ namespace MDRegUI.ViewModel
             this.OnPropertyChanged("GroupKey");
             this.OnPropertyChanged("Badge");
         }
+    }
+
+    /// <summary>
+    /// 任务分组视图：承载"组标题 + 本组全选三态勾选框"。
+    /// 复用 ObservableObject，不引入新框架；IsAllChecked 为 null 表示部分选中。
+    /// </summary>
+    public sealed class TaskGroupViewModel : Mvvm.ObservableObject
+    {
+        public TaskGroup Group { get; private set; }
+        public string Header { get { return Strings.T(TaskCatalog.GroupHeaderKey(this.Group)); } }
+        public readonly List<TaskCheckItem> Items = new List<TaskCheckItem>();
+
+        public TaskGroupViewModel(TaskGroup group) { this.Group = group; }
+
+        public bool? IsAllChecked
+        {
+            get
+            {
+                if (this.Items.Count == 0) { return false; }
+                int checkedCount = 0;
+                foreach (var i in this.Items) { if (i.IsChecked) { checkedCount++; } }
+                if (checkedCount == 0) { return false; }
+                if (checkedCount == this.Items.Count) { return true; }
+                return null; // 部分选中（灰态）
+            }
+            set
+            {
+                if (value == null) { return; } // 三态灰态时不改动子项
+                bool check = value.Value;
+                foreach (var i in this.Items) { i.IsChecked = check; }
+                this.OnPropertyChanged("IsAllChecked");
+            }
+        }
+
+        /// <summary>任一子项勾选变化后，刷新本组三态显示。</summary>
+        public void RefreshAllChecked() { this.OnPropertyChanged("IsAllChecked"); }
+        /// <summary>语言切换后刷新组标题。</summary>
+        public void RefreshHeader() { this.OnPropertyChanged("Header"); }
     }
 }

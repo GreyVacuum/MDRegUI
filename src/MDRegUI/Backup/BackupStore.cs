@@ -19,6 +19,8 @@ namespace MDRegUI.Backup
 
         private readonly List<string> manifestLines = new List<string>();
         private int fileIndex;
+        // 并行任务会同时快照，清单行/计数/文件索引必须互斥，避免丢行与索引冲突
+        private readonly object syncRoot = new object();
 
         public static BackupStore StartNew(string basePath)
         {
@@ -59,10 +61,13 @@ namespace MDRegUI.Backup
             catch (Exception) { }
 
             string originalText = exists ? EncodeRegistryValue(original, kind) : "NOT_PRESENT";
-            manifestLines.Add(string.Join("|",
-                "Registry", Escape(taskId), Escape(hive + "::" + keyPath), Escape(valueName),
-                kind.ToString(), Escape(originalText), "-", Escape(description)));
-            Count++;
+            lock (this.syncRoot)
+            {
+                manifestLines.Add(string.Join("|",
+                    "Registry", Escape(taskId), Escape(hive + "::" + keyPath), Escape(valueName),
+                    kind.ToString(), Escape(originalText), "-", Escape(description)));
+                Count++;
+            }
         }
 
         /// <summary>文件快照：复制原文件到批次目录；原文件不存在记录 NOT_PRESENT。必须在修改前调用。</summary>
@@ -72,29 +77,41 @@ namespace MDRegUI.Backup
             bool exists = File.Exists(filePath);
             if (exists)
             {
-                fileIndex++;
-                refName = "files\\" + fileIndex.ToString("D4", CultureInfo.InvariantCulture) + "__" + Path.GetFileName(filePath) + ".bak";
-                string dest = Path.Combine(BatchDir, refName.Replace('\\', '/'));
-                Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                File.Copy(filePath, dest, true);
+                // 文件复制与索引分配整体互斥，避免两个任务拿到同一 fileIndex 相互覆盖 .bak
+                lock (this.syncRoot)
+                {
+                    fileIndex++;
+                    refName = "files\\" + fileIndex.ToString("D4", CultureInfo.InvariantCulture) + "__" + Path.GetFileName(filePath) + ".bak";
+                    string dest = Path.Combine(BatchDir, refName.Replace('\\', '/'));
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                    File.Copy(filePath, dest, true);
+                }
             }
-            manifestLines.Add(string.Join("|",
-                "File", Escape(taskId), Escape(filePath), "-", "-", exists ? "PRESENT" : "NOT_PRESENT", refName, Escape(description)));
-            Count++;
+            lock (this.syncRoot)
+            {
+                manifestLines.Add(string.Join("|",
+                    "File", Escape(taskId), Escape(filePath), "-", "-", exists ? "PRESENT" : "NOT_PRESENT", refName, Escape(description)));
+                Count++;
+            }
         }
 
         /// <summary>防火墙规则快照：记录规则执行前是否存在（原本存在→还原时跳过；原本不存在→还原时删除）。</summary>
         public void SnapshotFirewallRule(string taskId, string ruleName, bool existedBefore, string description)
         {
-            manifestLines.Add(string.Join("|",
-                "Firewall", Escape(taskId), Escape(ruleName), "-", "-",
-                existedBefore ? "EXISTS" : "NOT_PRESENT", "-", Escape(description)));
-            Count++;
+            lock (this.syncRoot)
+            {
+                manifestLines.Add(string.Join("|",
+                    "Firewall", Escape(taskId), Escape(ruleName), "-", "-",
+                    existedBefore ? "EXISTS" : "NOT_PRESENT", "-", Escape(description)));
+                Count++;
+            }
         }
 
         public void SaveManifest()
         {
-            File.WriteAllLines(Path.Combine(BatchDir, "manifest.txt"), manifestLines, new UTF8Encoding(false));
+            string[] snapshot;
+            lock (this.syncRoot) { snapshot = manifestLines.ToArray(); }
+            File.WriteAllLines(Path.Combine(BatchDir, "manifest.txt"), snapshot, new UTF8Encoding(false));
         }
 
         // ------------------------------------------------------------------
@@ -131,7 +148,12 @@ namespace MDRegUI.Backup
 
         private static string Escape(string s)
         {
-            return s == null ? "" : s.Replace("|", "\\|").Replace("\r", "").Replace("\n", "\\n");
+            if (s == null) { return ""; }
+            // 必须先转义反斜杠本身，再转义分隔符与换行，否则：
+            //  - 路径中的 \n（如 C:\Games\name）会被 ParseLine 误判为换行；
+            //  - UNC 路径 \\server 会被折叠成 \server。
+            // 与 RestoreService.ParseLine 的 \\→\ / \|→| / \n→换行 规则严格配对。
+            return s.Replace("\\", "\\\\").Replace("|", "\\|").Replace("\r", "").Replace("\n", "\\n");
         }
     }
 }

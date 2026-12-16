@@ -77,38 +77,55 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock x:Name="LblTaskList" Grid.Row="0" Style="{StaticResource GroupHeaderText}"
-                               Margin="2,0,0,6" />
-                    <ListBox x:Name="LstTasks" Grid.Row="1"
-                             Background="Transparent" BorderThickness="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             VirtualizingPanel.IsVirtualizing="True">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                          IsEnabled="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolConverter}}">
-                                    <StackPanel Orientation="Horizontal" ToolTip="{Binding DisplayName}">
-                                        <TextBlock Text="{Binding DisplayName}" />
-                                        <Border CornerRadius="3" Background="{DynamicResource BrBtnBg}"
-                                                Margin="6,0,0,0" Padding="4,0" Visibility="{Binding HasBadge, Converter={StaticResource BoolToVisConverter}}">
-                                            <TextBlock Text="{Binding Badge}" FontSize="10"
-                                                       Foreground="{DynamicResource BrTextSecondary}" />
-                                        </Border>
+                    <!-- 标题行：任务清单（N 项） + 全局三态全选 -->
+                    <Grid Grid.Row="0" Margin="2,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="LblTaskList" Grid.Column="0" Style="{StaticResource GroupHeaderText}"
+                                   VerticalAlignment="Center" />
+                        <CheckBox x:Name="ChkSelectAll" Grid.Column="1"
+                                  IsChecked="{Binding IsAllChecked, Mode=TwoWay}" IsThreeState="True"
+                                  IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
+                                  VerticalAlignment="Center">
+                            <TextBlock x:Name="LblSelectAll" />
+                        </CheckBox>
+                    </Grid>
+                    <!-- 分组清单：每组一个三态全选组头 + 组内任务复选框 -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl x:Name="LstTasks" ItemsSource="{Binding TaskGroups}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,0,0,6">
+                                        <CheckBox IsChecked="{Binding IsAllChecked, Mode=TwoWay}"
+                                                  IsThreeState="True" Margin="2,4,0,2"
+                                                  IsEnabled="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolConverter}}">
+                                            <TextBlock Text="{Binding Header}" Style="{StaticResource GroupHeaderText}" />
+                                        </CheckBox>
+                                        <ItemsControl ItemsSource="{Binding Items}" Margin="18,0,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Margin="0,2"
+                                                              IsEnabled="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolConverter}}">
+                                                        <StackPanel Orientation="Horizontal" ToolTip="{Binding DisplayName}">
+                                                            <TextBlock Text="{Binding DisplayName}" />
+                                                            <Border CornerRadius="3" Background="{DynamicResource BrBtnBg}"
+                                                                    Margin="6,0,0,0" Padding="4,0" Visibility="{Binding HasBadge, Converter={StaticResource BoolToVisConverter}}">
+                                                                <TextBlock Text="{Binding Badge}" FontSize="10"
+                                                                           Foreground="{DynamicResource BrTextSecondary}" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                     </StackPanel>
-                                </CheckBox>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                        <ListBox.GroupStyle>
-                            <GroupStyle>
-                                <GroupStyle.HeaderTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Name}" Style="{StaticResource GroupHeaderText}"
-                                                   Margin="2,8,0,4" />
-                                    </DataTemplate>
-                                </GroupStyle.HeaderTemplate>
-                            </GroupStyle>
-                        </ListBox.GroupStyle>
-                    </ListBox>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                 </Grid>
             </Border>
 
@@ -125,7 +142,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="2,0,0,6">
-                        <Image Source="pack://application:,,,/MDRegUI;component/Icons/log.png"
+                        <Image Source="{DynamicResource ImgLog}"
                                Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,5,0" />
                         <TextBlock x:Name="LblLog" Style="{StaticResource GroupHeaderText}" VerticalAlignment="Center" />
                         <TextBlock x:Name="LblLogHint" FontSize="10" Foreground="{DynamicResource BrTextSecondary}"
@@ -167,7 +184,7 @@
                 <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center">
                     <Button x:Name="BtnRun" Width="130" Height="32" Margin="0,0,10,0"
                             Style="{DynamicResource PrimaryButton}"
-                            Command="{Binding RunCommand}"
+                            IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
                             Click="BtnRun_Click" />
                     <Button x:Name="BtnRestore" Width="110" Height="32" Margin="0,0,10,0"
                             Style="{DynamicResource ThemedButton}"
@@ -179,7 +196,7 @@
                             Style="{DynamicResource ThemedButton}"
                             Command="{Binding GitHubCommand}">
                         <StackPanel Orientation="Horizontal">
-                            <Image Source="pack://application:,,,/MDRegUI;component/Icons/github-mark.png"
+                            <Image Source="{DynamicResource ImgGitHub}"
                                    Width="14" Height="14" Margin="0,0,6,0" VerticalAlignment="Center" />
                             <TextBlock x:Name="LblGitHub" VerticalAlignment="Center" />
                         </StackPanel>

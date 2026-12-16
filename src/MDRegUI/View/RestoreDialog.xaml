@@ -35,7 +35,7 @@
                             <!-- 批次头：日期时间 + 包含项数 -->
                             <CheckBox IsChecked="{Binding AllChecked, Mode=TwoWay}" Margin="0,4,0,2"
                                       Foreground="{DynamicResource BrAccent}">
-                                <TextBlock Text="{Binding Header}" FontWeight="Bold" />
+                                <TextBlock Text="{Binding DisplayHeader}" FontWeight="Bold" />
                             </CheckBox>
                             <ItemsControl ItemsSource="{Binding Items}" Margin="18,0,0,4">
                                 <ItemsControl.ItemTemplate>

@@ -41,6 +41,10 @@
     <SolidColorBrush x:Key="BrSummaryBorder" Color="{StaticResource CkSummaryBorder}"/>
     <SolidColorBrush x:Key="BrSummaryText" Color="{StaticResource CkSummaryText}"/>
 
+    <!-- 浅色主题：线性图标用原黑色版，保证在浅色按钮/面板上可见 -->
+    <BitmapImage x:Key="ImgGitHub" UriSource="pack://application:,,,/MDRegUI;component/Icons/github-mark.png"/>
+    <BitmapImage x:Key="ImgLog" UriSource="pack://application:,,,/MDRegUI;component/Icons/log.png"/>
+
     <Style x:Key="ThemedButton" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource BrBtnBg}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BrBtnBorder}"/>
