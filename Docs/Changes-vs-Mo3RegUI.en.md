@@ -172,6 +172,13 @@ Added configuration-driven custom image support relative to upstream Mo3RegUI an
 
 Verification: 158×4 dictionary keys aligned with zero placeholder drift; 27 source files parse cleanly under C# 7.3; csproj compile items match files on disk one-to-one; XAML `x:Name` entries match code-behind references.
 
+## New in v1.0.4 (2026-12-16)
+
+- **Task hover descriptions**: delivers on the earlier "hover to see what it does / what it touches / restorable" promise — previously the task tooltip was bound to the task name itself (i.e. just repeated the name). All 23 tasks now have a structured description (`TaskDesc_<Id>`, three parts: what it does / what it touches / restorable or not); `TaskCheckItem.Description` reads the key, the main-window task tooltip binds to `Description` with a longer show duration, and it refreshes with `RefreshDisplay` on language change. Each of the four dictionaries gains 23 keys (181 aligned, zero placeholder drift).
+- Incidental wording fixes: Traditional Chinese labels unified; DDrawDLL description names the actual registry parent key; RemoveZoneIdentifier restore wording de-ambiguated.
+
+Verification: 181×4 dictionary keys aligned; 27 source files parse cleanly under C# 7.3.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

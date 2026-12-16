@@ -43,6 +43,8 @@ namespace MDRegUI.ViewModel
         public TaskDefinition Definition;
         public string Id { get { return Definition.Id; } }
         public string DisplayName { get { return Strings.T(Definition.DescriptionKey); } }
+        /// <summary>悬停描述：做什么 / 改哪里 / 可否还原（四语），随语言切换刷新。</summary>
+        public string Description { get { return Strings.T("TaskDesc_" + Definition.Id); } }
         public string GroupKey { get { return Strings.T(TaskCatalog.GroupHeaderKey(Definition.Group)); } }
         public TaskGroup Group { get { return Definition.Group; } }
         public bool Modifies { get { return Definition.Modifies; } }
@@ -65,6 +67,7 @@ namespace MDRegUI.ViewModel
         public void RefreshDisplay()
         {
             this.OnPropertyChanged("DisplayName");
+            this.OnPropertyChanged("Description");
             this.OnPropertyChanged("GroupKey");
             this.OnPropertyChanged("Badge");
         }

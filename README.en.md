@@ -21,6 +21,7 @@ MDRegUI is a one-click tool for RA2/YR mod packs and players: it writes game reg
 | ✅ **No source changes to adapt** | Mod authors edit only `MDRegUI.cfg` (exe names, client INI name, task defaults, behavior params) — no code changes |
 | ✅ **Config validation** | Unrecognized cfg keys are reported as warnings in the log — never silently ignored |
 | ✅ **Multilingual UI** | 简体中文 / 繁體中文 / English / Русский (Russian); UI language = log language |
+| ✅ **Task hover descriptions** | Hover any task to see "what it does · what it touches · restorable or not" — structured in all four languages |
 | ✅ **Day/night theme** | 🌙/☀️ one-click toggle, remembered |
 | ✅ **Silent mode** | `/silent` command-line switch for pack installer scripts (cfg defaults + auto backup + auto log) |
 | ✅ **Auto-save log** | Every run's log is saved to `Logs\` |

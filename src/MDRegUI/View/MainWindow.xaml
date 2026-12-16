@@ -109,7 +109,8 @@
                                                 <DataTemplate>
                                                     <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Margin="0,2"
                                                               IsEnabled="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolConverter}}">
-                                                        <StackPanel Orientation="Horizontal" ToolTip="{Binding DisplayName}">
+                                                        <StackPanel Orientation="Horizontal" ToolTip="{Binding Description}"
+                                                                    ToolTipService.ShowDuration="20000">
                                                             <TextBlock Text="{Binding DisplayName}" />
                                                             <Border CornerRadius="3" Background="{DynamicResource BrBtnBg}"
                                                                     Margin="6,0,0,0" Padding="4,0" Visibility="{Binding HasBadge, Converter={StaticResource BoolToVisConverter}}">
