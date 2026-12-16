@@ -31,6 +31,12 @@ namespace MDRegUI.Config
         public bool ShowAuthor = true;
         public bool ShowGitHubLink = true;
 
+        // ---- [General] 游戏目录定位：exe 放在游戏目录的子文件夹时，向上定位游戏本体 ----
+        // 开关默认关闭（行为与上游一致：exe 所在目录即游戏目录）。
+        // 开启后按 GameDir 相对 exe 解析出游戏根目录；留空默认 ".."（退一步到父目录）。
+        public bool GameDirFromParent = false;
+        public string GameDir = "..";
+
         // ---- [General] 自定义图像（默认关闭：EnableCustomImages=false 时使用程序内置图标）----
         // 路径可为相对 exe 目录或绝对路径；留空 / 文件不存在 / 无法加载时回退内置图并在日志警告。
         public bool EnableCustomImages = false;
@@ -127,6 +133,7 @@ namespace MDRegUI.Config
                         "Language", "GameName", "LauncherExeName", "GameExeName", "SecondaryGameExeName",
                         "GameConfigIniName", "RequireBlowfishRegistration", "CheckNonAsciiUsername",
                         "FirewallRulePrefix", "ShowSourceProject", "ShowAuthor", "ShowGitHubLink",
+                        "GameDirFromParent", "GameDir",
                         "EnableCustomImages", "CustomAppIcon", "CustomBannerImage",
                     }
                 },
@@ -179,6 +186,9 @@ namespace MDRegUI.Config
                             case "showsourceproject": ShowSourceProject = ParseBool(v, ShowSourceProject); break;
                             case "showauthor": ShowAuthor = ParseBool(v, ShowAuthor); break;
                             case "showgithublink": ShowGitHubLink = ParseBool(v, ShowGitHubLink); break;
+                            case "gamedirfromparent": GameDirFromParent = ParseBool(v, GameDirFromParent); break;
+                            // 路径值用 StripPathComment：保留 '#'，仅剥离「空白+分号」行尾注释。
+                            case "gamedir": GameDir = StripPathComment(value); break;
                             case "enablecustomimages": EnableCustomImages = ParseBool(v, EnableCustomImages); break;
                             // 路径值专用剥离：只认「空白+分号」为行尾注释。
                             // 不能用 StripInlineComment（它会把合法路径中的 '#' 当注释），
@@ -318,6 +328,28 @@ namespace MDRegUI.Config
         public string ResolveLogDir(string basePath)
         {
             return ResolveDir(basePath, LogDir, "RegDatas/Logs");
+        }
+
+        /// <summary>
+        /// 解析游戏根目录：开关关闭时就是 exe 所在目录(basePath)；
+        /// 开启时按 GameDir 相对 exe 解析（".."退一步、"../.."退两步，也接受反斜杠或绝对路径）；
+        /// 配置为空/非法时回退到 basePath 的父目录（退一步）。
+        /// </summary>
+        public string ResolveGameDir(string basePath)
+        {
+            if (!GameDirFromParent) { return basePath; }
+            try
+            {
+                string p = string.IsNullOrWhiteSpace(GameDir) ? ".." : GameDir.Trim();
+                // 兼容玩家写反斜杠 "..\\.."：统一成正斜杠再交给 Path 处理。
+                p = p.Replace('\\', '/');
+                if (Path.IsPathRooted(p)) { return Path.GetFullPath(p); }
+                return Path.GetFullPath(Path.Combine(basePath, p));
+            }
+            catch (Exception)
+            {
+                return Directory.GetParent(basePath) != null ? Directory.GetParent(basePath).FullName : basePath;
+            }
         }
 
         private static string ResolveDir(string basePath, string configured, string fallbackName)

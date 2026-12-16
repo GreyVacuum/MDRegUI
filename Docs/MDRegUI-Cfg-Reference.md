@@ -23,6 +23,8 @@
 | `CheckNonAsciiUsername` | UserName 任务检查 | 无 |
 | `FirewallRulePrefix` | 由前缀创建 / 还原的防火墙规则名 | 无 |
 | `ShowSourceProject` / `ShowAuthor` / `ShowGitHubLink` | 界面署名元素的显隐（各自独立；LICENSE 与文档始终随附） | 无 |
+| `GameDirFromParent` | 游戏目录定位开关：`false`（默认）=exe 所在目录；`true`=按 `GameDir` 向exe 上级定位游戏本体（exe 放在游戏子文件夹时用） | 无（非法值回退 false 并告警） |
+| `GameDir` | `GameDirFromParent=true` 时游戏根目录相对 exe 的路径：`..` 退一步 / `../..` 退两步 / 绝对路径；留空默认 `..`。备份/日志仍在 exe 旁，不受影响 | `..` |
 | `EnableCustomImages` | 自定义图像总开关（默认 `false`=内置图） | 无（非法值回退 false 并告警） |
 | `CustomAppIcon` | 替换 `icon.ico` 应用图标（仅 `EnableCustomImages=true` 时生效） | 无（路径无效/解码失败回退内置图并告警） |
 | `CustomBannerImage` | 替换 `soviet.png` 顶栏徽标（仅 `EnableCustomImages=true` 时生效） | 无（路径无效/解码失败回退内置图并告警） |
@@ -57,6 +59,9 @@ FirewallRulePrefix=MDRegUI
 ShowSourceProject=true
 ShowAuthor=true
 ShowGitHubLink=true
+; 游戏目录定位（exe 放进游戏子文件夹时开启，向上找游戏本体）
+GameDirFromParent=false
+GameDir=..
 ; 自定义图像（默认关闭 = 使用内置 icon.ico 医生图标 / soviet.png 苏联徽标）
 EnableCustomImages=false
 ; CustomAppIcon=MyImages\my-doctor.ico

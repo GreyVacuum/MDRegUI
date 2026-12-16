@@ -65,8 +65,10 @@ namespace MDRegUI
             // 主题
             ThemeManager.Apply(UiState.Current.Theme);
 
-            // 游戏目录校验（与上游一致：exe 必须在游戏目录内）
-            string gameDir = basePath;
+            // 游戏目录校验：默认 exe 所在目录即游戏目录；若 cfg 开启 GameDirFromParent，
+            // 则按 GameDir 相对 exe 定位游戏本体（exe 放在游戏子文件夹时的场景）。
+            // 注意 basePath 仍是 exe 目录——备份/日志/配置始终在 exe 旁，不随游戏目录移动。
+            string gameDir = AppConfig.Current.ResolveGameDir(basePath);
             string missing;
             if (!CheckGameDirectory(gameDir, out missing))
             {

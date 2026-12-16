@@ -27,6 +27,8 @@ edits to adapt the tool — **no source code changes required**.
 | `CheckNonAsciiUsername` | UserName task check | None |
 | `FirewallRulePrefix` | Firewall rule names created / restored by prefix | None |
 | `ShowSourceProject` / `ShowAuthor` / `ShowGitHubLink` | UI attribution visibility (each independent; LICENSE & docs always ship) | None |
+| `GameDirFromParent` | Game-directory locating switch: `false` (default) = exe dir is the game dir; `true` = locate the game root above the exe via `GameDir` (for when the exe sits in a game subfolder) | None (invalid value falls back to false with a warning) |
+| `GameDir` | When `GameDirFromParent=true`, the game root relative to the exe: `..` one level up / `../..` two levels / absolute path; empty defaults to `..`. Backups/logs stay next to the exe and are unaffected | `..` |
 | `EnableCustomImages` | Custom-image master switch (default `false` = built-in images) | None (invalid value falls back to false with a warning) |
 | `CustomAppIcon` | Replace the `icon.ico` application icon (only when `EnableCustomImages=true`) | None (invalid path / decode failure falls back to built-in with a warning) |
 | `CustomBannerImage` | Replace the `soviet.png` top-bar emblem (only when `EnableCustomImages=true`) | None (invalid path / decode failure falls back to built-in with a warning) |
@@ -61,6 +63,9 @@ FirewallRulePrefix=MDRegUI
 ShowSourceProject=true
 ShowAuthor=true
 ShowGitHubLink=true
+; Game-directory locating (enable when the exe sits in a game subfolder; search upward)
+GameDirFromParent=false
+GameDir=..
 ; Custom images (default off = built-in icon.ico doctor icon / soviet.png emblem)
 EnableCustomImages=false
 ; CustomAppIcon=MyImages\my-doctor.ico
