@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using MDRegUI.Backup;
+using MDRegUI.Config;
 using MDRegUI.Localization;
 using MDRegUI.Mvvm;
 
