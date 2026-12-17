@@ -17,7 +17,10 @@ edits to adapt the tool — **no source code changes required**.
 
 | Key | Where it takes effect | Silent-ignore risk |
 |---|---|---|
-| `[Tasks]` each key | First-launch checkbox default; misspelled task IDs trigger the unknown-key warning | None |
+| `[Tasks]` each task-ID key | First-launch checkbox default; misspelled task IDs trigger the unknown-key warning | None |
+| `EnableTaskTrimming` | Trimming master switch: `false` disables trimming entirely and restores all tasks; default `true` = lists below apply | None (invalid falls back to true) |
+| `EnabledTasks` | Task allow-list (comma-separated): when non-empty, only listed tasks appear; others are hidden and never run; empty = show all | None |
+| `DisabledTasks` | Task deny-list (comma-separated): listed tasks are shown but greyed out, cannot be ticked, and are skipped on run | None |
 | `Language` | Startup UI language (auto = follow system) | None |
 | `GameName` | Window title, log header, messages | None |
 | `LauncherExeName` | Game-dir check + compatibility task + firewall task | None |
@@ -72,6 +75,10 @@ EnableCustomImages=false
 ; CustomBannerImage=MyImages\my-banner.png
 
 [Tasks]
+; Task-list trimming (optional): empty = show all, none disabled
+; EnableTaskTrimming=true
+; EnabledTasks=BasicInfo,RuntimeComponent,Ra2Reg
+; DisabledTasks=DefenderExclusion
 BasicInfo=true
 RuntimeComponent=true
 EncodingCheck=true
@@ -87,7 +94,7 @@ ForegroundLockTimeout=true
 DDrawDLL=true
 ProcessMitigation=true
 FirewallSetting=true
-DefenderExclusion=true
+DefenderExclusion=false       ; off by default: exclusion stops real-time scanning of the game folder; file-infecting viruses hide in exes — enable only for trusted copies
 XboxGameBar=true
 UserName=true
 Resolution=true
@@ -119,6 +126,20 @@ AutoSaveLog=true
 - **`[Tasks]`** only sets first-launch defaults. Once the player changes checkboxes,
   their choices live in `MDRegUI.ini` and win. Delete `MDRegUI.ini` to re-apply
   cfg defaults.
+- **`EnableTaskTrimming` / `EnabledTasks` / `DisabledTasks` (task-list trimming)**: for distributors who want to tailor which tasks players see.
+  - `EnableTaskTrimming` is the **master switch**, default `true` (lists apply). Set to `false` and both `EnabledTasks` / `DisabledTasks` are ignored — all tasks show again and none are disabled — handy for temporarily turning trimming off without deleting the list config. Invalid values fall back to `true`.
+  - `EnabledTasks` is an **allow-list**: once non-empty, only listed tasks appear;
+    all others are **completely hidden** and never run. Empty (default) = show all.
+  - `DisabledTasks` is a **deny-list**: listed tasks still appear but their checkbox
+    is greyed out and cannot be ticked; they are skipped on run and in silent mode,
+    and marked "disabled" in the UI.
+  - Both can be set together: the allow-list first decides "what shows", then the
+    deny-list decides "which of those are disabled". Both are comma-separated task
+    IDs, whitespace-tolerant, case-insensitive, de-duplicated; IDs not in the task
+    catalog produce a log warning to catch typos.
+  - **Note**: these control "whether a task exists / is usable" and take priority over
+    both the `[Tasks]` checkbox defaults and the `MDRegUI.ini` memory — a hidden or
+    disabled task never runs regardless of default or remembered state.
 - **`RetentionRuns`**: `0` keeps every backup batch forever; `N` keeps only the
   newest N run batches.
 - **`BackupDir` / `LogDir`**: by default both kinds of data are gathered under
@@ -138,13 +159,21 @@ AutoSaveLog=true
   anything, into `Backup\<batch>\`. Restore = write back the original state;
   values/files/exclusions that did not exist before are removed on restore.
   Restoring snapshots the current state first, so restore itself is undoable.
-- **`DefenderExclusion` task**: adds the game folder to Windows Defender exclusions
-  to stop `gamemd.exe` / dlls being falsely flagged and quarantined. It uses the
-  official PowerShell cmdlet (`Add-MpPreference -ExclusionPath`), compatible with
-  Tamper Protection, and never writes the registry directly; if the cmdlet is
+- **`DefenderExclusion` task** (**off by default**): adds the game folder to Windows
+  Defender exclusions to stop `gamemd.exe` / dlls being falsely flagged and quarantined.
+  It uses the official PowerShell cmdlet (`Add-MpPreference -ExclusionPath`), compatible
+  with Tamper Protection, and never writes the registry directly; if the cmdlet is
   unavailable or blocked by policy it only warns without affecting other tasks.
   The task is restorable: folders not previously excluded are removed on restore,
-  while pre-existing (user-owned) exclusions are left untouched. The UI also has
+  while pre-existing (user-owned) exclusions are left untouched.
+  - **⚠ Security note**: an exclusion stops Defender from **real-time scanning** that
+    folder (the whole tree, including subfolders). File-infecting viruses
+    (`Virus/Sality.*`, `Virus/Jadtre.*`, etc.) hide inside `.exe` files and use
+    polymorphism to evade signatures — an excluded folder is exactly the environment
+    they thrive in. This task is therefore off by default; only set it to `true` (or
+    tick it in the UI) if you trust the game's source. If unsure, run a **full scan**
+    first (exclusions do not affect on-demand/scheduled scans, and third-party
+    antiviruses are unaffected). The UI also has
   an "Export diagnostics" button that re-runs all read-only diagnostics into a
   shareable text report without changing the system.
 - **UI language**: `auto` / `zh-Hans` / `zh-Hant` / `en` / `ru` (Russian). A manual

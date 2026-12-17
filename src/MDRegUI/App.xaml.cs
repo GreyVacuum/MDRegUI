@@ -114,7 +114,8 @@ namespace MDRegUI
             bool anyChecked = false;
             foreach (var t in vm.Tasks)
             {
-                t.IsChecked = AppConfig.Current.GetTaskDefault(t.Id);
+                // 静默模式同样尊重禁用配置：被禁用的任务即使 cfg 默认勾选也不执行。
+                t.IsChecked = t.IsEnabled && AppConfig.Current.GetTaskDefault(t.Id);
                 anyChecked |= t.IsChecked;
             }
 

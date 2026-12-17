@@ -53,14 +53,37 @@ namespace MDRegUI.ViewModel
 
             foreach (var def in TaskCatalog.All)
             {
-                bool check = UiState.Current.HasTaskChecks
+                // 白名单：不在名单内的任务根本不进入清单（隐藏，玩家看不到也执行不到）。
+                if (!AppConfig.Current.IsTaskVisible(def.Id)) { continue; }
+
+                bool enabled = !AppConfig.Current.IsTaskDisabled(def.Id);
+                bool check = enabled && (UiState.Current.HasTaskChecks
                     ? (UiState.Current.TaskChecks.ContainsKey(def.Id) ? UiState.Current.TaskChecks[def.Id] : AppConfig.Current.GetTaskDefault(def.Id))
-                    : AppConfig.Current.GetTaskDefault(def.Id);
-                var item = new TaskCheckItem { Definition = def, IsChecked = check };
+                    : AppConfig.Current.GetTaskDefault(def.Id));
+                var item = new TaskCheckItem { Definition = def, IsChecked = check, IsEnabled = enabled };
                 this.Tasks.Add(item);
                 this.FindGroup(def.Group).Items.Add(item);
                 // 单个任务勾选变化 → 联动本组三态 + 全局三态
                 item.PropertyChanged += this.TaskItem_PropertyChanged;
+            }
+
+            // 隐藏空组：白名单裁剪后若某组没有任何可见任务，就把整组从界面移除。
+            for (int i = this.TaskGroups.Count - 1; i >= 0; i--)
+            {
+                if (this.TaskGroups[i].Items.Count == 0) { this.TaskGroups.RemoveAt(i); }
+            }
+
+            // 未知任务 ID 告警：EnabledTasks / DisabledTasks 里写了清单中不存在的 ID 时提示，
+            // 帮助分发者发现拼写错误（仅在 ReportConfigWarnings 之前的构造期收集到 Warnings）。
+            // 总开关关闭时列表不生效，也就不告警。
+            foreach (string id in (AppConfig.Current.EnableTaskTrimming
+                        ? AppConfig.Current.EnabledTasks.Concat(AppConfig.Current.DisabledTasks)
+                        : Enumerable.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!TaskCatalog.All.Any(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    AppConfig.Current.Warnings.Add("Unknown task id '" + id + "' in [Tasks] EnabledTasks/DisabledTasks; ignored.");
+                }
             }
 
             this.RunCommand = new RelayCommand(this.Run, () => !this.IsRunning);
@@ -152,12 +175,13 @@ namespace MDRegUI.ViewModel
         /// <summary>勾选的任务里将修改电脑的项目（确认弹窗数据源）。</summary>
         public List<TaskCheckItem> GetModifyingChecked()
         {
-            return this.Tasks.Where(t => t.IsChecked && t.Modifies).ToList();
+            return this.Tasks.Where(t => t.IsEnabled && t.IsChecked && t.Modifies).ToList();
         }
 
         public int GetCheckedCount()
         {
-            return this.Tasks.Count(t => t.IsChecked);
+            // 被禁用的任务强制未勾选，这里再过滤一层作为保险。
+            return this.Tasks.Count(t => t.IsEnabled && t.IsChecked);
         }
 
         private TaskGroupViewModel FindGroup(TaskGroup group)
@@ -185,7 +209,9 @@ namespace MDRegUI.ViewModel
             {
                 int n = this.GetCheckedCount();
                 if (n == 0) { return false; }
-                if (n == this.Tasks.Count) { return true; }
+                // 全选/灰态按启用项计算：禁用项不参与，避免"禁用项存在导致永远无法全选"。
+                int total = this.Tasks.Count(t => t.IsEnabled);
+                if (n == total) { return true; }
                 return null;
             }
             set
@@ -194,7 +220,7 @@ namespace MDRegUI.ViewModel
                 // 若此时直接 return，UI 停在灰态而源数据未变，下一次 PropertyChanged 又弹回 true，
                 // 表现为"点一次无反应/状态回弹"。把 null 明确视为"全不选"，UI 与数据始终一致。
                 bool check = value ?? false;
-                foreach (var t in this.Tasks) { t.IsChecked = check; }
+                foreach (var t in this.Tasks) { if (t.IsEnabled) { t.IsChecked = check; } }
                 foreach (var g in this.TaskGroups) { g.RefreshAllChecked(); }
                 this.OnPropertyChanged("IsAllChecked");
             }
@@ -205,7 +231,8 @@ namespace MDRegUI.ViewModel
             // 防重入：Command 与 Click 若被同时触发，或静默/手动路径叠加，
             // 绝不允许第二次启动覆盖正在运行的批次（会导致备份清单错乱、任务重复执行）。
             if (this.IsRunning) { return; }
-            var selected = this.Tasks.Where(t => t.IsChecked)
+            // 双保险：即便某禁用项被程序化置为勾选，也绝不在执行阶段运行它。
+            var selected = this.Tasks.Where(t => t.IsEnabled && t.IsChecked)
                 .Select(t => new TaskInstance { Task = t.Definition.Create() })
                 .ToList();
             if (selected.Count == 0) { return; }

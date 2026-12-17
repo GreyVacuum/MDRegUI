@@ -10,6 +10,7 @@
                 <ResourceDictionary Source="Themes/Dark.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <local:InverseBoolConverter x:Key="InverseBoolConverter" />
+            <local:AllTrueConverter x:Key="AllTrueConverter" />
             <local:BoolToVisConverter x:Key="BoolToVisConverter" />
             <local:LevelToBrushConverter x:Key="LevelToBrushConverter" />
         </ResourceDictionary>

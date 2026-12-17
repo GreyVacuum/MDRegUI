@@ -45,6 +45,14 @@ namespace MDRegUI.Config
 
         // ---- [Tasks] 默认勾选 ----
         public Dictionary<string, bool> TaskDefaults = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        // 任务显示/禁用控制（供分发者按需要裁剪任务清单）：
+        //   EnableTaskTrimming 总开关：false 时忽略下面两个列表、恢复全部任务（默认 true=列表生效）。
+        //   EnabledTasks  白名单：非空时只显示名单内任务；空/缺失=显示全部（默认）。
+        //   DisabledTasks 黑名单：名单内任务仍显示但灰掉、不可勾选、执行时跳过。
+        // 两个列表均为逗号分隔的任务 ID；未知 ID 由主窗口记警告。
+        public bool EnableTaskTrimming = true;
+        public List<string> EnabledTasks = new List<string>();
+        public List<string> DisabledTasks = new List<string>();
 
         // ---- [TaskParams] ----
         public string MaxGameResolution = "1920x1200";
@@ -145,6 +153,8 @@ namespace MDRegUI.Config
                         "Ra2Reg", "CompatibilitySetting", "ForegroundLockTimeout", "DDrawDLL", "ProcessMitigation",
                         "FirewallSetting", "DefenderExclusion", "XboxGameBar",
                         "UserName", "Resolution", "Renderer", "ClientVolume", "RemoveObsoleteFiles", "RemoveZoneIdentifier",
+                        // 裁剪控制键（非任务开关）
+                        "EnableTaskTrimming", "EnabledTasks", "DisabledTasks",
                     }
                 },
                 {
@@ -198,7 +208,22 @@ namespace MDRegUI.Config
                         }
                         break;
                     case "tasks":
-                        TaskDefaults[key] = ParseBool(v, true);
+                        if (key.Equals("EnableTaskTrimming", StringComparison.OrdinalIgnoreCase))
+                        {
+                            EnableTaskTrimming = ParseBool(v, EnableTaskTrimming);
+                        }
+                        else if (key.Equals("EnabledTasks", StringComparison.OrdinalIgnoreCase))
+                        {
+                            EnabledTasks = ParseIdList(value);
+                        }
+                        else if (key.Equals("DisabledTasks", StringComparison.OrdinalIgnoreCase))
+                        {
+                            DisabledTasks = ParseIdList(value);
+                        }
+                        else
+                        {
+                            TaskDefaults[key] = ParseBool(v, true);
+                        }
                         break;
                     case "taskparams":
                         switch (key.ToLowerInvariant())
@@ -283,6 +308,29 @@ namespace MDRegUI.Config
             return value.Trim();
         }
 
+        /// <summary>解析逗号分隔的任务 ID 列表：先剥行尾注释，再按逗号拆分、去空白、过滤空项。</summary>
+        private static List<string> ParseIdList(string value)
+        {
+            string body = StripInlineComment(value);
+            return body.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim()).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>任务是否应显示：白名单为空=全部显示；否则仅显示名单内任务。</summary>
+        public bool IsTaskVisible(string taskId)
+        {
+            // 总开关关闭 = 裁剪功能整体停用，恢复全部任务。
+            if (!EnableTaskTrimming) { return true; }
+            return EnabledTasks.Count == 0 || EnabledTasks.Contains(taskId, StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>任务是否被禁用：在黑名单内即为禁用（显示但灰掉、不可勾选、执行跳过）。</summary>
+        public bool IsTaskDisabled(string taskId)
+        {
+            if (!EnableTaskTrimming) { return false; }
+            return DisabledTasks.Contains(taskId, StringComparer.OrdinalIgnoreCase);
+        }
+
         // 解析失败时抛出 FormatException，由 Apply 的 catch 统一记录警告并保留默认值，
         // 与 MaxGameResolution 等项的「非法值告警」承诺一致，不再静默忽略非法配置。
         private static bool ParseBool(string v, bool fallback)
@@ -308,11 +356,20 @@ namespace MDRegUI.Config
             throw new FormatException("Invalid double value.");
         }
 
+        // 默认关闭的任务：排除整个游戏目录会让实时防护不再扫描其中文件，
+        // 感染型病毒（Sality / Jadtre 等）会寄生 exe，故默认不替玩家勾选。
+        // 仅当 cfg 未显式配置该项时生效；玩家在 [Tasks] 显式写 true 仍可开启。
+        private static readonly HashSet<string> DefaultOffTasks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "DefenderExclusion",
+        };
+
         public bool GetTaskDefault(string taskId)
         {
             bool value;
             if (TaskDefaults.TryGetValue(taskId, out value)) { return value; }
-            return true; // 与上游行为一致：默认全开
+            if (DefaultOffTasks.Contains(taskId)) { return false; }
+            return true; // 与上游行为一致：其余任务默认全开
         }
 
         /// <summary>

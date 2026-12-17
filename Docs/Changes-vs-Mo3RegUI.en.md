@@ -67,8 +67,8 @@ The task-level logic was **faithfully ported, not re-invented**. In particular:
 This is a thoroughly reviewed and tested stable baseline, starting a fresh version line. It consolidates all earlier fixes with a focus on real player usage:
 
 - **Config**: full key validation, invalid values warn and fall back; Chinese encoding (UTF-8 / ANSI/GBK) auto-detected; `VulnerableAvExes` uses commas (`;` is reserved for comments).
-- **Task list**: stable tri-state select-all with no rebound; sub-item checkboxes render and work; hover shows "what it does / what it touches / restorable".
-- **Data safety**: auto-snapshot before changes, selectable per-item restore; read failures are never mistaken for "absent"; failed restores are logged; only successful items are counted.
+- **Task list**: stable tri-state select-all with no rebound; sub-item checkboxes render and work; hover shows "what it does / what it touches / restorable". cfg `EnableTaskTrimming` (master switch), `EnabledTasks` (allow-list, hides non-listed tasks) and `DisabledTasks` (deny-list, greys out and skips tasks on run) let distributors trim the task list; turning the master switch off restores all tasks, and unknown IDs are warned in the log.
+- **Data safety**: auto-snapshot before changes, selectable per-item restore; read failures are never mistaken for "absent"; failed restores are logged; only successful items are counted. The Defender-exclusion task is **off by default** — an exclusion stops real-time scanning of the whole game folder, and file-infecting viruses (Sality / Jadtre, etc.) hide inside exes, so it must only be enabled for a trusted game copy; the hover text carries the full warning.
 - **Robustness**: external commands have timeouts; process-mitigation bypasses execution policy; startup exceptions reset state instead of locking the UI.
 - **Localization**: Simplified / Traditional Chinese, English and Russian; UI language is also the log language.
 - **Data folders**: backups and logs are gathered under `RegDatas\Backup\` and `RegDatas\Logs\` next to the exe; paths are configurable; a "Clean up" button manages old data visually.

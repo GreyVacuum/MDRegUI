@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using MDRegUI.Localization;
 using MDRegUI.ViewModel.Tasks;
 
@@ -51,6 +52,7 @@ namespace MDRegUI.ViewModel
     {
         private bool isChecked;
         private bool isVisible = true;
+        private bool isEnabled = true;
 
         public TaskDefinition Definition;
         public string Id { get { return Definition.Id; } }
@@ -75,6 +77,20 @@ namespace MDRegUI.ViewModel
             set { this.SetProperty(ref this.isVisible, value, "IsVisible"); }
         }
 
+        /// <summary>false=被 cfg DisabledTasks 禁用：显示但灰掉、不可勾选、执行跳过。</summary>
+        public bool IsEnabled
+        {
+            get { return this.isEnabled; }
+            set
+            {
+                this.SetProperty(ref this.isEnabled, value, "IsEnabled");
+                if (!value) { this.IsChecked = false; } // 禁用即强制不勾选
+                this.OnPropertyChanged("IsDisabled");
+            }
+        }
+        public bool IsDisabled { get { return !this.isEnabled; } }
+        public string DisabledBadge { get { return Strings.T("TaskDisabledBadge"); } }
+
         /// <summary>语言切换后刷新绑定（对外公开，供 VM 调用）。</summary>
         public void RefreshDisplay()
         {
@@ -82,6 +98,7 @@ namespace MDRegUI.ViewModel
             this.OnPropertyChanged("Description");
             this.OnPropertyChanged("GroupKey");
             this.OnPropertyChanged("Badge");
+            this.OnPropertyChanged("DisabledBadge");
         }
     }
 
@@ -109,11 +126,13 @@ namespace MDRegUI.ViewModel
         {
             get
             {
-                if (this.Items.Count == 0) { return false; }
+                // 只统计启用项：被 cfg 禁用的任务灰掉、不参与全选计算。
+                var usable = this.Items.Where(i => i.IsEnabled).ToList();
+                if (usable.Count == 0) { return false; }
                 int checkedCount = 0;
-                foreach (var i in this.Items) { if (i.IsChecked) { checkedCount++; } }
+                foreach (var i in usable) { if (i.IsChecked) { checkedCount++; } }
                 if (checkedCount == 0) { return false; }
-                if (checkedCount == this.Items.Count) { return true; }
+                if (checkedCount == usable.Count) { return true; }
                 return null; // 部分选中（灰态）
             }
             set
@@ -121,7 +140,7 @@ namespace MDRegUI.ViewModel
                 // 组头三态框点击已全选(true)时 WPF 回写 null；视为"清除本组全选"，
                 // 否则 UI 灰态与子项数据不同步、随后被 RefreshAllChecked 弹回 true。
                 bool check = value ?? false;
-                foreach (var i in this.Items) { i.IsChecked = check; }
+                foreach (var i in this.Items) { if (i.IsEnabled) { i.IsChecked = check; } }
                 this.OnPropertyChanged("IsAllChecked");
             }
         }

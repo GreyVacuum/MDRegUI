@@ -13,7 +13,10 @@
 
 | 配置项 | 生效位置 | 静默忽略风险 |
 |---|---|---|
-| `[Tasks]` 下各键 | 首次启动时的勾选默认值；任务 ID 拼写错误会触发未知键告警 | 无 |
+| `[Tasks]` 下各任务 ID 键 | 首次启动时的勾选默认值；任务 ID 拼写错误会触发未知键告警 | 无 |
+| `EnableTaskTrimming` | 任务裁剪总开关：`false`=整体停用裁剪、恢复全部任务；默认 `true`=下方列表生效 | 无（非法值回退 true） |
+| `EnabledTasks` | 任务白名单（逗号分隔）：非空时只显示名单内任务，其余隐藏且不执行；空=全部显示 | 无 |
+| `DisabledTasks` | 任务黑名单（逗号分隔）：名单内任务显示但灰掉、不可勾选、执行跳过 | 无 |
 | `Language` | 启动时的界面语言（auto = 跟随系统） | 无 |
 | `GameName` | 窗口标题、日志页眉、提示信息 | 无 |
 | `LauncherExeName` | 游戏目录检查 + 兼容性任务 + 防火墙任务 | 无 |
@@ -68,6 +71,10 @@ EnableCustomImages=false
 ; CustomBannerImage=MyImages\my-banner.png
 
 [Tasks]
+; 任务清单裁剪（可选）：留空 = 默认全部显示、无禁用
+; EnableTaskTrimming=true
+; EnabledTasks=BasicInfo,RuntimeComponent,Ra2Reg
+; DisabledTasks=DefenderExclusion
 BasicInfo=true
 RuntimeComponent=true
 EncodingCheck=true
@@ -83,7 +90,7 @@ ForegroundLockTimeout=true
 DDrawDLL=true
 ProcessMitigation=true
 FirewallSetting=true
-DefenderExclusion=true
+DefenderExclusion=false       ; 默认关闭：排除后不再实时扫描游戏目录，感染型病毒会寄生 exe，请确认来源可信后再开
 XboxGameBar=true
 UserName=true
 Resolution=true
@@ -113,11 +120,18 @@ AutoSaveLog=true
 ## 关键说明
 
 - **`[Tasks]` 仅设置首次启动的默认值**。玩家一旦改动勾选，其选择会存入 `MDRegUI.ini` 并优先生效。删除 `MDRegUI.ini` 即可重新应用 cfg 默认值。
+- **`EnableTaskTrimming` / `EnabledTasks` / `DisabledTasks`（任务清单裁剪）**：供分发者按需要定制玩家看到的任务。
+  - `EnableTaskTrimming` 是**总开关**，默认 `true`（裁剪列表生效）。设为 `false` 时，`EnabledTasks` / `DisabledTasks` 全部被忽略、恢复显示所有任务且不禁用任何项——方便临时关闭裁剪而不必删掉列表配置。非法值回退 `true`。
+  - `EnabledTasks` 是**白名单**：一旦非空，只有名单内的任务会出现在界面；其余任务**完全隐藏**，既看不到也不会执行。留空（默认）= 显示全部。
+  - `DisabledTasks` 是**黑名单**：名单内任务仍显示，但复选框灰掉、无法勾选，执行与静默模式都会跳过它，旁边标注"已禁用"。
+  - 两者可同时配置：先用白名单决定"显示哪些"，再用黑名单决定"其中哪些禁用"。均为逗号分隔的任务 ID，支持前后空格、大小写不敏感、自动去重；写了清单里不存在的 ID 会在日志告警，方便发现拼写错误。
+  - **注意**：这两项控制的是"任务是否存在/可用"，优先级高于 `[Tasks]` 下各任务的勾选默认值与 `MDRegUI.ini` 记忆——被隐藏或禁用的任务，无论默认值或记忆如何都不会执行。
 - **`RetentionRuns`**：`0` 表示永久保留所有备份批次；`N` 表示只保留最新的 N 个执行批次。
 - **`BackupDir` / `LogDir`**：默认把备份与日志统一收进 exe 目录下的 `RegDatas\Backup\` 与 `RegDatas\Logs\`（一个 RegDatas 文件夹管两类数据）。可改为其它目录（相对路径基于 exe 目录，也可用绝对路径），留空/非法回退默认。**升级注意**：新版本只使用新的 RegDatas 目录，不会迁移根目录旧的 `Backup\` / `Logs\`（旧目录原样保留，可自行处理）；切换自定义目录时同样不迁移数据。
 - **`AutoSaveLog`**：`true`（默认）表示每次执行后自动把日志写入 `LogDir`；改为 `false` 则不自动落盘。主窗口底部有"执行后自动保存日志"复选框可随时切换，手选结果记入 `MDRegUI.ini` 并**优先于**此默认值。关闭自动保存不影响"保存日志"按钮的手动导出。
 - **备份语义**：每个修改类任务在改动前，都会把涉及的原始注册表值 / 文件 / 防火墙规则 / Defender 排除项是否存在快照到 `Backup\<批次>\`。还原 = 写回原始状态；原本不存在的值 / 文件 / 排除项在还原时会被删除。还原前会先对当前状态再次快照，因此还原操作本身也可撤销。
-- **`DefenderExclusion` 任务**：把游戏目录加入 Windows Defender 排除项，防止 `gamemd.exe` / dll 被误报隔离。走官方 PowerShell cmdlet（`Add-MpPreference -ExclusionPath`），兼容 Defender 篡改防护，不直接写注册表；若 cmdlet 不可用或被策略拦截，只告警不影响其它任务。该任务可还原：原本不在排除列表的目录在还原时会被移除；原本已存在的（玩家自己的设置）保持不变。界面另有"导出诊断报告"按钮，重跑全部只读诊断并生成可分享文本，不修改系统。
+- **`DefenderExclusion` 任务**（**默认关闭**）：把游戏目录加入 Windows Defender 排除项，防止 `gamemd.exe` / dll 被误报隔离。走官方 PowerShell cmdlet（`Add-MpPreference -ExclusionPath`），兼容 Defender 篡改防护，不直接写注册表；若 cmdlet 不可用或被策略拦截，只告警不影响其它任务。该任务可还原：原本不在排除列表的目录在还原时会被移除；原本已存在的（玩家自己的设置）保持不变。
+  - **⚠ 风险提示**：排除后 Defender 不再**实时扫描**该目录（整棵目录树，含子文件夹）。感染型病毒（`Virus/Sality.*`、`Virus/Jadtre.*` 等）会寄生在 `.exe` 里、多态变形躲特征码，被排除的目录正是它们喜欢的传播环境。因此本任务默认不勾选，仅当你对游戏来源确信时显式设 `true` 或在界面勾选；拿不准请先做一次**完全扫描**（排除不影响按需/计划扫描，第三方杀软也不受影响）。界面另有"导出诊断报告"按钮，重跑全部只读诊断并生成可分享文本，不修改系统。
 - **界面语言**：支持 `auto` / `zh-Hans` / `zh-Hant` / `en` / `ru`（俄语），手动选择记入 `MDRegUI.ini`，界面语言即日志语言。
 - **署名相关键**只控制界面元素的显隐。无论这些键如何设置，GPLv3 都要求在分发时随附 LICENSE 文件与 `Docs/Changes-vs-Mo3RegUI.md`。
 - **自定义图像**：`EnableCustomImages=false`（默认）时界面完全使用内置图（`icon.ico` 医生图标 + `soviet.png` 顶栏苏联徽标）。设为 `true` 后，`CustomAppIcon` 替换窗口/任务栏图标、`CustomBannerImage` 替换顶栏徽标；两者可只填其一。路径支持相对 exe 目录与绝对路径，格式为 WPF 可解码的 png/ico/jpg/bmp 等；**留空＝跳过该项（保留内置图，不告警）；仅当路径非空但文件不存在或解码失败时，才回退内置图并在执行日志告警**，不会导致启动失败。窗口图标建议使用 `.ico`（含多尺寸显示最佳），顶栏徽标建议约 1:1 宽高比。修改后需重启程序生效。

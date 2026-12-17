@@ -107,14 +107,24 @@
                                         <ItemsControl ItemsSource="{Binding Items}" Margin="18,0,0,0">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Margin="0,2"
-                                                              IsEnabled="{Binding DataContext.IsRunning, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolConverter}}">
+                                                    <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}" Margin="0,2">
+                                                        <CheckBox.IsEnabled>
+                                                            <MultiBinding Converter="{StaticResource AllTrueConverter}">
+                                                                <Binding Path="IsEnabled" />
+                                                                <Binding Path="DataContext.IsRunning" RelativeSource="{RelativeSource AncestorType=Window}" Converter="{StaticResource InverseBoolConverter}" />
+                                                            </MultiBinding>
+                                                        </CheckBox.IsEnabled>
                                                         <StackPanel Orientation="Horizontal" ToolTip="{Binding Description}"
                                                                     ToolTipService.ShowDuration="20000">
                                                             <TextBlock Text="{Binding DisplayName}" />
                                                             <Border CornerRadius="3" Background="{DynamicResource BrBtnBg}"
                                                                     Margin="6,0,0,0" Padding="4,0" Visibility="{Binding HasBadge, Converter={StaticResource BoolToVisConverter}}">
                                                                 <TextBlock Text="{Binding Badge}" FontSize="10"
+                                                                           Foreground="{DynamicResource BrTextSecondary}" />
+                                                            </Border>
+                                                            <Border CornerRadius="3" Background="{DynamicResource BrBtnBg}"
+                                                                    Margin="6,0,0,0" Padding="4,0" Visibility="{Binding IsDisabled, Converter={StaticResource BoolToVisConverter}}">
+                                                                <TextBlock Text="{Binding DisabledBadge}" FontSize="10"
                                                                            Foreground="{DynamicResource BrTextSecondary}" />
                                                             </Border>
                                                         </StackPanel>
