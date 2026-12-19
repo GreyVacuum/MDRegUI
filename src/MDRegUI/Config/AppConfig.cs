@@ -67,6 +67,15 @@ namespace MDRegUI.Config
             "cncnet5.dll", "ares.dll", "Phobos.dll", "Syringe.exe", "Resources/ddraw_dxwnd.dll",
         });
 
+        // ---- [Brand] 品牌定制（mod / 分发版用）----
+        // 留空 = 使用内置四语本地化值（Strings.T），默认行为完全不变。
+        // 非空 = 覆盖界面显示文本，且不随界面语言切换（mod 作者定义的固定品牌）。
+        public string AppTitle = "";          // 顶栏大标题 + 日志/诊断报告标题
+        public string WindowTitle = "";       // 窗口标题栏（可与 AppTitle 不同）
+        public string AppSubtitle = "";
+        public string AuthorDisplay = "";
+        public string AppDisplayName = "";
+
         // ---- [Backup] ----
         public int RetentionRuns = 0;
         // 备份批次根目录 / 日志目录。默认收拢到 exe 目录下的 RegDatas\Backup 与 RegDatas\Logs。
@@ -135,6 +144,7 @@ namespace MDRegUI.Config
             var known = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
             {
                 { "Meta", new List<string> { "ConfigVersion" } },
+                { "Brand", new List<string> { "AppTitle", "WindowTitle", "AppSubtitle", "AuthorDisplay", "AppDisplayName" } },
                 {
                     "General", new List<string>
                     {
@@ -180,6 +190,18 @@ namespace MDRegUI.Config
                     case "meta":
                         // ConfigVersion=1 校验；其他版本号仅提示
                         if (v != "1") { Warnings.Add("ConfigVersion is not 1; the config may not be fully understood."); }
+                        break;
+                    case "brand":
+                        // 品牌覆盖：空值 = 使用内置四语值（在 ViewModel 处理）。
+                        // v 已剥行尾注释（空白+;/#）；品牌文本本身（中文/破折号等）原样保留。
+                        switch (key.ToLowerInvariant())
+                        {
+                            case "apptitle": AppTitle = v; break;
+                            case "windowtitle": WindowTitle = v; break;
+                            case "appsubtitle": AppSubtitle = v; break;
+                            case "authordisplay": AuthorDisplay = v; break;
+                            case "appdisplayname": AppDisplayName = v; break;
+                        }
                         break;
                     case "general":
                         switch (key.ToLowerInvariant())

@@ -13,6 +13,11 @@
 
 | 配置项 | 生效位置 | 静默忽略风险 |
 |---|---|---|
+| `AppTitle` | 顶栏大标题 + 日志/诊断报告标题（覆盖内置四语 `AppNameFull`）；空=用内置 | 无 |
+| `WindowTitle` | 窗口标题栏（任务栏名称）：空=同 `AppTitle`；填了与顶栏标题分开 | 无 |
+| `AppSubtitle` | 顶栏副标题（覆盖内置四语 `AppSubtitle`）；空=用内置 | 无 |
+| `AuthorDisplay` | 顶栏作者文字（覆盖内置四语 `AuthorDisplay`）；空=用内置 | 无 |
+| `AppDisplayName` | 程序短名：日志/诊断文件名前缀；自动过滤非法字符；空=用内置 `MDRegUI` | 无 |
 | `[Tasks]` 下各任务 ID 键 | 首次启动时的勾选默认值；任务 ID 拼写错误会触发未知键告警 | 无 |
 | `EnableTaskTrimming` | 任务裁剪总开关：`false`=整体停用裁剪、恢复全部任务；默认 `true`=下方列表生效 | 无（非法值回退 true） |
 | `EnabledTasks` | 任务白名单（逗号分隔）：非空时只显示名单内任务，其余隐藏且不执行；空=全部显示 | 无 |
@@ -25,7 +30,8 @@
 | `RequireBlowfishRegistration` | Ra2Reg 任务的 Blowfish.dll 步骤 | 无 |
 | `CheckNonAsciiUsername` | UserName 任务检查 | 无 |
 | `FirewallRulePrefix` | 由前缀创建 / 还原的防火墙规则名 | 无 |
-| `ShowSourceProject` / `ShowAuthor` / `ShowGitHubLink` | 界面署名元素的显隐（各自独立；LICENSE 与文档始终随附） | 无 |
+| `ShowSourceProject` | 顶栏"源码项目：Mo3RegUI（GPLv3）"链接的显隐（点击打开上游仓库）；默认 `true` | 无 |
+| `ShowAuthor` / `ShowGitHubLink` | 顶栏作者文字 / 底部 GitHub 按钮的显隐（各自独立；LICENSE 与文档始终随附） | 无 |
 | `GameDirFromParent` | 游戏目录定位开关：`false`（默认）=exe 所在目录；`true`=按 `GameDir` 向exe 上级定位游戏本体（exe 放在游戏子文件夹时用） | 无（非法值回退 false 并告警） |
 | `GameDir` | `GameDirFromParent=true` 时游戏根目录相对 exe 的路径：`..` 退一步 / `../..` 退两步 / 绝对路径；留空默认 `..`。备份/日志仍在 exe 旁，不受影响 | `..` |
 | `EnableCustomImages` | 自定义图像总开关（默认 `false`=内置图） | 无（非法值回退 false 并告警） |
@@ -49,6 +55,13 @@
 [Meta]
 ConfigVersion=1
 
+; 品牌定制（mod 用）：留空 = 内置四语；填了 = 固定覆盖、不随语言切换
+[Brand]
+; AppTitle=红警MD — 定制版
+; WindowTitle=红警MD 定制版（任务栏）
+; AppSubtitle=基于原版制作 · 仅供学习
+; AuthorDisplay=作者：YourName
+; AppDisplayName=MyMod
 [General]
 Language=auto
 GameName=RA2-MD
@@ -133,5 +146,10 @@ AutoSaveLog=true
 - **`DefenderExclusion` 任务**（**默认关闭**）：把游戏目录加入 Windows Defender 排除项，防止 `gamemd.exe` / dll 被误报隔离。走官方 PowerShell cmdlet（`Add-MpPreference -ExclusionPath`），兼容 Defender 篡改防护，不直接写注册表；若 cmdlet 不可用或被策略拦截，只告警不影响其它任务。该任务可还原：原本不在排除列表的目录在还原时会被移除；原本已存在的（玩家自己的设置）保持不变。
   - **⚠ 风险提示**：排除后 Defender 不再**实时扫描**该目录（整棵目录树，含子文件夹）。感染型病毒（`Virus/Sality.*`、`Virus/Jadtre.*` 等）会寄生在 `.exe` 里、多态变形躲特征码，被排除的目录正是它们喜欢的传播环境。因此本任务默认不勾选，仅当你对游戏来源确信时显式设 `true` 或在界面勾选；拿不准请先做一次**完全扫描**（排除不影响按需/计划扫描，第三方杀软也不受影响）。界面另有"导出诊断报告"按钮，重跑全部只读诊断并生成可分享文本，不修改系统。
 - **界面语言**：支持 `auto` / `zh-Hans` / `zh-Hant` / `en` / `ru`（俄语），手动选择记入 `MDRegUI.ini`，界面语言即日志语言。
-- **署名相关键**只控制界面元素的显隐。无论这些键如何设置，GPLv3 都要求在分发时随附 LICENSE 文件与 `Docs/Changes-vs-Mo3RegUI.md`。
+- **`[Brand]` 品牌定制（mod 级）**：把界面显示的"名字"做成可配置，做定制版无需改源码。
+  - `AppTitle` 覆盖**顶栏大标题 + 日志/诊断报告标题**；`WindowTitle` 单独覆盖**窗口标题栏（任务栏名称）**，留空则与 `AppTitle` 相同——两者可以不一样；`AppSubtitle` 覆盖顶栏副标题；`AuthorDisplay` 覆盖顶栏作者文字；`AppDisplayName` 是程序短名，用作日志/诊断文件名前缀（如 `MyMod-20251217-120000.md`），会自动过滤 Windows 文件名非法字符与空格。
+  - **留空 = 用内置四语文字**（默认行为完全不变，切语言照常翻译）；**填非空值 = 固定覆盖，且不随界面语言切换**——因为这是 mod 作者定的品牌，不该随玩家语言变。
+  - 文件名前缀改动后，"清理备份"对话框会同时识别新前缀和内置 `MDRegUI` 前缀的日志，旧日志仍能清理；玩家自放的无关文件不会被碰。
+  - 注意：`GameName` 是**游戏名**（用于游戏目录检查/提示），与应用品牌无关，两者互不影响。
+- **署名相关键**只控制界面元素的显隐：`ShowSourceProject` 控制顶栏"源码项目"链接（点击打开上游 Mo3RegUI 仓库），`ShowAuthor` 控制作者文字，`ShowGitHubLink` 控制底部 GitHub 按钮。三者在界面上同时用一个即隐藏一个，互不影响。无论这些键如何设置，GPLv3 都要求在分发时随附 LICENSE 文件与 `Docs/Changes-vs-Mo3RegUI.md`。
 - **自定义图像**：`EnableCustomImages=false`（默认）时界面完全使用内置图（`icon.ico` 医生图标 + `soviet.png` 顶栏苏联徽标）。设为 `true` 后，`CustomAppIcon` 替换窗口/任务栏图标、`CustomBannerImage` 替换顶栏徽标；两者可只填其一。路径支持相对 exe 目录与绝对路径，格式为 WPF 可解码的 png/ico/jpg/bmp 等；**留空＝跳过该项（保留内置图，不告警）；仅当路径非空但文件不存在或解码失败时，才回退内置图并在执行日志告警**，不会导致启动失败。窗口图标建议使用 `.ico`（含多尺寸显示最佳），顶栏徽标建议约 1:1 宽高比。修改后需重启程序生效。

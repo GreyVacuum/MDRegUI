@@ -50,12 +50,19 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,4">
                         <Button x:Name="BtnTheme" Width="30" Height="24" Margin="0,0,6,0"
                                 Style="{DynamicResource ThemedButton}"
-                                Click="BtnTheme_Click" />
+                                Click="BtnTheme_Click">
+                            <Image Source="{DynamicResource ImgThemeIcon}" Width="16" Height="16"
+                                   Stretch="Uniform" />
+                        </Button>
                         <ComboBox x:Name="CmbLanguage" Width="110" Height="24"
                                   SelectionChanged="CmbLanguage_SelectionChanged" />
                     </StackPanel>
                     <TextBlock x:Name="LblAuthor" FontSize="10"
                                Foreground="#F2D0D4" HorizontalAlignment="Right" />
+                    <TextBlock x:Name="LblSourceProject" FontSize="10" Margin="0,2,0,0"
+                               Foreground="{DynamicResource BrAccent}" HorizontalAlignment="Right"
+                               Cursor="Hand" ToolTip="https://github.com/SadPencil/Mo3RegUI"
+                               MouseLeftButtonUp="LblSourceProject_Click" />
                 </StackPanel>
             </Grid>
         </Border>

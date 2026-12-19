@@ -17,6 +17,11 @@ edits to adapt the tool — **no source code changes required**.
 
 | Key | Where it takes effect | Silent-ignore risk |
 |---|---|---|
+| `AppTitle` | Top-bar heading + log/diagnostic report title (overrides built-in `AppNameFull`); empty = built-in | None |
+| `WindowTitle` | Window title bar (taskbar name): empty = same as `AppTitle`; set = independent from heading | None |
+| `AppSubtitle` | Top-bar subtitle (overrides built-in `AppSubtitle`); empty = built-in | None |
+| `AuthorDisplay` | Top-bar author text (overrides built-in `AuthorDisplay`); empty = built-in | None |
+| `AppDisplayName` | Program short name: log/diagnostic filename prefix; illegal chars filtered; empty = built-in `MDRegUI` | None |
 | `[Tasks]` each task-ID key | First-launch checkbox default; misspelled task IDs trigger the unknown-key warning | None |
 | `EnableTaskTrimming` | Trimming master switch: `false` disables trimming entirely and restores all tasks; default `true` = lists below apply | None (invalid falls back to true) |
 | `EnabledTasks` | Task allow-list (comma-separated): when non-empty, only listed tasks appear; others are hidden and never run; empty = show all | None |
@@ -29,7 +34,8 @@ edits to adapt the tool — **no source code changes required**.
 | `RequireBlowfishRegistration` | Ra2Reg task Blowfish.dll step | None |
 | `CheckNonAsciiUsername` | UserName task check | None |
 | `FirewallRulePrefix` | Firewall rule names created / restored by prefix | None |
-| `ShowSourceProject` / `ShowAuthor` / `ShowGitHubLink` | UI attribution visibility (each independent; LICENSE & docs always ship) | None |
+| `ShowSourceProject` | Visibility of the top-bar "Source project: Mo3RegUI (GPLv3)" link (click opens the upstream repo); default `true` | None |
+| `ShowAuthor` / `ShowGitHubLink` | Visibility of the top-bar author text / bottom GitHub button (each independent; LICENSE & docs always ship) | None |
 | `GameDirFromParent` | Game-directory locating switch: `false` (default) = exe dir is the game dir; `true` = locate the game root above the exe via `GameDir` (for when the exe sits in a game subfolder) | None (invalid value falls back to false with a warning) |
 | `GameDir` | When `GameDirFromParent=true`, the game root relative to the exe: `..` one level up / `../..` two levels / absolute path; empty defaults to `..`. Backups/logs stay next to the exe and are unaffected | `..` |
 | `EnableCustomImages` | Custom-image master switch (default `false` = built-in images) | None (invalid value falls back to false with a warning) |
@@ -53,6 +59,13 @@ edits to adapt the tool — **no source code changes required**.
 [Meta]
 ConfigVersion=1
 
+; Branding (for mods): empty = built-in 4-language text; set = fixed override, no language switch
+[Brand]
+; AppTitle=My RA2 MD — Custom Edition
+; WindowTitle=My RA2 MD (taskbar)
+; AppSubtitle=Built on the original · study use only
+; AuthorDisplay=Author: YourName
+; AppDisplayName=MyMod
 [General]
 Language=auto
 GameName=RA2-MD
@@ -178,8 +191,15 @@ AutoSaveLog=true
   shareable text report without changing the system.
 - **UI language**: `auto` / `zh-Hans` / `zh-Hant` / `en` / `ru` (Russian). A manual
   choice is remembered in `MDRegUI.ini`; the UI language is also the log language.
-- **Attribution keys** hide UI elements only. GPLv3 requires the LICENSE file and
-  `Docs/Changes-vs-Mo3RegUI.md` to ship with any distribution regardless.
+- **`[Brand]` branding (mod-level)**: makes the UI's displayed "names" configurable so custom builds need no source changes.
+  - `AppTitle` overrides the **top-bar heading + log/diagnostic report title**; `WindowTitle` separately overrides the **window title bar (taskbar name)**, falling back to `AppTitle` when empty — the two can differ; `AppSubtitle` the top-bar subtitle; `AuthorDisplay` the top-bar author; `AppDisplayName` is the short program name used as the log/diagnostic filename prefix (e.g. `MyMod-20251217-120000.md`), with Windows-illegal characters and spaces filtered out.
+  - **Empty = built-in 4-language text** (default behavior unchanged, translations still follow UI language); **non-empty = fixed override that does NOT follow the UI language** — branding set by the mod author should not change with the player's language.
+  - After changing the filename prefix, the "Clean up" dialog recognizes both the new prefix and the built-in `MDRegUI` prefix, so old logs remain cleanable; unrelated files dropped by the player are still untouched.
+  - Note: `GameName` is the **game's name** (used for game-dir checks/prompts) and is independent of the app branding.
+- **Attribution keys** hide UI elements only: `ShowSourceProject` controls the top-bar
+  "Source project" link (click opens the upstream Mo3RegUI repo), `ShowAuthor` the author
+  text, and `ShowGitHubLink` the bottom GitHub button. Each is independent. GPLv3 requires
+  the LICENSE file and `Docs/Changes-vs-Mo3RegUI.md` to ship with any distribution regardless.
 - **Custom images**: `EnableCustomImages=false` (default) uses built-in images
   exclusively (`icon.ico` doctor icon + `soviet.png` top-bar emblem). When set to
   `true`, `CustomAppIcon` replaces the window/taskbar icon and `CustomBannerImage`

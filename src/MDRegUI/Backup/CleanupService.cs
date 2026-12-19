@@ -39,9 +39,42 @@ namespace MDRegUI.Backup
             public string DateText { get { return this.LastWrite.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture); } }
         }
 
-        // 备份批次目录名：yyyyMMdd-HHmmss；日志：MDRegUI-<任意>-<时间戳>.md
+        // 备份批次目录名：yyyyMMdd-HHmmss
         private static readonly Regex BatchNameRe = new Regex(@"^\d{8}-\d{6}$", RegexOptions.Compiled);
-        private static readonly Regex LogNameRe = new Regex(@"^MDRegUI-[A-Za-z0-9_-]*-?\d{8}-\d{6}\.md$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        // 日志中间段：程序实际生成的几类后缀（空=自动/手动日志、Diag、crash、RestoreFailed）。
+        // 注意 crash / RestoreFailed 是异常兜底路径，硬编码 MDRegUI 前缀，不随品牌。
+        private static readonly string[] LogKinds = { "", "Diag", "crash", "RestoreFailed" };
+
+        /// <summary>
+        /// 日志是否符合本工具命名：前缀须为内置 MDRegUI 或当前品牌短名，
+        /// 且中间段是已知类型之一，尾部为 14 位时间戳。逐个精确构造模式，既覆盖全部
+        /// 自生成日志、又避免"品牌名含 -Diag"之类的拆分歧义、也绝不误删玩家自放文件。
+        /// </summary>
+        private static bool IsLogName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) { return false; }
+            string brand = BrandFilePrefix();
+            foreach (string prefix in new[] { "MDRegUI", brand }.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                foreach (string kind in LogKinds)
+                {
+                    string pattern = "^" + Regex.Escape(prefix)
+                        + (kind.Length == 0 ? "" : "-" + Regex.Escape(kind))
+                        + @"-\d{8}-\d{6}\.md$";
+                    if (Regex.IsMatch(name, pattern, RegexOptions.IgnoreCase)) { return true; }
+                }
+            }
+            return false;
+        }
+
+        /// <summary>与 MainWindowViewModel.FilePrefix 等价的品牌前缀（清洗非法字符，空则 MDRegUI）。</summary>
+        private static string BrandFilePrefix()
+        {
+            string raw = AppConfig.Current.AppDisplayName;
+            if (string.IsNullOrWhiteSpace(raw)) { return "MDRegUI"; }
+            string safe = new string(raw.Where(c => !Path.GetInvalidFileNameChars().Contains(c) && c != ' ').ToArray()).Trim();
+            return safe.Length == 0 ? "MDRegUI" : safe;
+        }
 
         /// <summary>枚举可清理的备份批次与日志文件。仅直系子级 + 命名匹配者。</summary>
         public static List<CleanupItem> GetItems(string basePath)
@@ -83,7 +116,7 @@ namespace MDRegUI.Backup
                     foreach (string file in Directory.GetFiles(logRoot))
                     {
                         string name = Path.GetFileName(file);
-                        if (!LogNameRe.IsMatch(name)) { continue; } // 名字不符→不碰
+                        if (!IsLogName(name)) { continue; } // 名字不符→不碰
                         try
                         {
                             var fi = new FileInfo(file);
@@ -145,7 +178,7 @@ namespace MDRegUI.Backup
 
                 string parent = Path.GetDirectoryName(Path.GetFullPath(item.FullPath));
                 string expectedName = Path.GetFileName(item.FullPath);
-                bool nameOk = item.IsDirectory ? BatchNameRe.IsMatch(expectedName) : LogNameRe.IsMatch(expectedName);
+                bool nameOk = item.IsDirectory ? BatchNameRe.IsMatch(expectedName) : IsLogName(expectedName);
                 // 父目录必须与目标项所在根一致（比较规范化全路径）
                 bool parentOk = string.Equals(parent, Path.GetFullPath(expectedParent), StringComparison.OrdinalIgnoreCase);
                 return nameOk && parentOk;

@@ -90,6 +90,7 @@ namespace MDRegUI.ViewModel
             this.SaveLogCommand = new RelayCommand(this.SaveLog, () => !this.IsRunning && this.Messages.Count > 0);
             this.ExportDiagCommand = new RelayCommand(this.ExportDiagnosticReport, () => !this.IsRunning);
             this.GitHubCommand = new RelayCommand(this.OpenGitHub);
+            this.SourceProjectCommand = new RelayCommand(this.OpenSourceProject);
             this.ThemeCommand = new RelayCommand(this.ToggleTheme);
         }
 
@@ -106,10 +107,31 @@ namespace MDRegUI.ViewModel
             get { return this.IsRunning ? Strings.F("BtnRunRunning", this.mainTaskManager == null ? 0 : this.mainTaskManager.WaitCount) : Strings.T("BtnRun"); }
         }
 
-        public string AppName { get { return Strings.T("AppDisplayName"); } }
-        public string AppTitle { get { return Strings.T("AppNameFull"); } }
-        public string AppSubtitle { get { return Strings.T("AppSubtitle"); } }
-        public string AuthorDisplay { get { return Strings.T("AuthorDisplay"); } }
+        // 品牌显示：cfg [Brand] 显式配置了非空值就用它（mod 定制，不随语言切换）；
+        // 否则回退内置四语本地化，保持默认行为不变。
+        private static string BrandText(string configured, string localizationKey)
+        {
+            return string.IsNullOrWhiteSpace(configured) ? Strings.T(localizationKey) : configured.Trim();
+        }
+        public string AppName { get { return BrandText(AppConfig.Current.AppDisplayName, "AppDisplayName"); } }
+        public string AppTitle { get { return BrandText(AppConfig.Current.AppTitle, "AppNameFull"); } }
+        // 留空 = 同 AppTitle（文档承诺）：这样 AppTitle 设了品牌而 WindowTitle 留空时，
+        // 任务栏标题跟随顶栏品牌名，而不是回退到内置名。
+        public string WindowTitle { get { return string.IsNullOrWhiteSpace(AppConfig.Current.WindowTitle) ? this.AppTitle : AppConfig.Current.WindowTitle.Trim(); } }
+        public string AppSubtitle { get { return BrandText(AppConfig.Current.AppSubtitle, "AppSubtitle"); } }
+        public string AuthorDisplay { get { return BrandText(AppConfig.Current.AuthorDisplay, "AuthorDisplay"); } }
+
+        // 日志/诊断文件名前缀：跟随品牌短名，清洗掉文件名非法字符；为空则回退内置名。
+        public string FilePrefix
+        {
+            get
+            {
+                string raw = this.AppName;
+                if (string.IsNullOrWhiteSpace(raw)) { return "MDRegUI"; }
+                string safe = new string(raw.Where(c => !Path.GetInvalidFileNameChars().Contains(c) && c != ' ').ToArray()).Trim();
+                return safe.Length == 0 ? "MDRegUI" : safe;
+            }
+        }
         public string WindowHeader { get { return this.IsRunning ? Strings.F("BtnRunRunning", this.mainTaskManager == null ? 0 : this.mainTaskManager.WaitCount) : ""; } }
 
         public bool ShowSourceProject { get { return AppConfig.Current.ShowSourceProject; } }
@@ -138,16 +160,19 @@ namespace MDRegUI.ViewModel
         public bool HasBackupSummary { get { return !string.IsNullOrEmpty(this.backupSummary); } }
 
         public string RepoUri { get { return "https://github.com/GreyVacuum/MDRegUI"; } }
+        public string SourceProjectUri { get { return "https://github.com/SadPencil/Mo3RegUI"; } }
 
         public ICommand RunCommand { get; private set; }
         public ICommand SaveLogCommand { get; private set; }
         public ICommand ExportDiagCommand { get; private set; }
         public ICommand GitHubCommand { get; private set; }
+        public ICommand SourceProjectCommand { get; private set; }
         public ICommand ThemeCommand { get; private set; }
 
         public void RefreshLanguage()
         {
             OnPropertyChanged("AppTitle");
+            OnPropertyChanged("WindowTitle");
             OnPropertyChanged("AppSubtitle");
             OnPropertyChanged("AuthorDisplay");
             OnPropertyChanged("RunButtonText");
@@ -324,7 +349,7 @@ namespace MDRegUI.ViewModel
         public void SaveLog()
         {
             var dialog = new Microsoft.Win32.SaveFileDialog();
-            dialog.FileName = "MDRegUI-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
+            dialog.FileName = this.FilePrefix + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
             dialog.Filter = "Markdown (*.md)|*.md";
             if (dialog.ShowDialog() == true)
             {
@@ -380,7 +405,7 @@ namespace MDRegUI.ViewModel
             }
 
             var dialog = new Microsoft.Win32.SaveFileDialog();
-            dialog.FileName = "MDRegUI-Diag-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
+            dialog.FileName = this.FilePrefix + "-Diag-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
             dialog.Filter = "Markdown (*.md)|*.md";
             if (dialog.ShowDialog() == true)
             {
@@ -407,7 +432,7 @@ namespace MDRegUI.ViewModel
             {
                 string logsDir = AppConfig.Current.ResolveLogDir(this.basePath);
                 Directory.CreateDirectory(logsDir);
-                string name = "MDRegUI-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
+                string name = this.FilePrefix + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
                 File.WriteAllText(Path.Combine(logsDir, name), this.BuildLogMarkdown(), new UTF8Encoding(false));
                 this.autoSavedLogs.Add(name);
                 this.Messages.Add(new MessageItemViewModel(Strings.T("LogHeader"), MessageLevel.Info,
@@ -473,6 +498,15 @@ namespace MDRegUI.ViewModel
             try
             {
                 System.Diagnostics.Process.Start(this.RepoUri);
+            }
+            catch (Exception) { }
+        }
+
+        private void OpenSourceProject()
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(this.SourceProjectUri);
             }
             catch (Exception) { }
         }

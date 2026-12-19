@@ -46,8 +46,8 @@ namespace MDRegUI.View
             {
                 // 执行中标题栏显示剩余任务数（由 WindowHeader 承担）
                 this.Title = this.viewModel.WindowHeader.Length > 0
-                    ? this.viewModel.AppTitle + " — " + this.viewModel.WindowHeader
-                    : this.viewModel.AppTitle;
+                    ? this.viewModel.WindowTitle + " — " + this.viewModel.WindowHeader
+                    : this.viewModel.WindowTitle;
             }
             if (e.PropertyName == "RunButtonText")
             {
@@ -80,6 +80,11 @@ namespace MDRegUI.View
         }
 
         // ---- 主题切换 ----
+        private void LblSourceProject_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            this.viewModel.SourceProjectCommand.Execute(null);
+        }
+
         private void BtnTheme_Click(object sender, RoutedEventArgs e)
         {
             this.viewModel.ThemeCommand.Execute(null);
@@ -88,7 +93,9 @@ namespace MDRegUI.View
 
         private void UpdateThemeButton()
         {
-            this.BtnTheme.Content = ThemeManager.Current == ThemeManager.Light ? "☀" : "☾";
+            // 图标由主题资源 ImgThemeIcon 驱动（DynamicResource 自动随主题切换）：
+            // 深色主题显示太阳（点击切亮色），浅色主题显示月亮（点击切暗色）。
+            // 这里不再改 Content，避免覆盖 XAML 里的 Image。
         }
 
         // ---- 语言相关标签刷新 ----
@@ -98,6 +105,8 @@ namespace MDRegUI.View
             this.LblSubtitle.Text = this.viewModel.AppSubtitle;
             this.LblAuthor.Text = this.viewModel.AuthorDisplay;
             this.LblAuthor.Visibility = this.viewModel.ShowAuthor ? Visibility.Visible : Visibility.Collapsed;
+            this.LblSourceProject.Text = Strings.T("SourceProjectLink");
+            this.LblSourceProject.Visibility = this.viewModel.ShowSourceProject ? Visibility.Visible : Visibility.Collapsed;
             this.LblTaskList.Text = Strings.F("TaskListHeader", this.viewModel.Tasks.Count);
             this.LblSelectAll.Text = Strings.T("SelectAll");
             this.ChkSelectAll.ToolTip = Strings.T("SelectAllTip");
@@ -114,7 +123,7 @@ namespace MDRegUI.View
             this.BtnGitHub.Visibility = this.viewModel.ShowGitHubLink ? Visibility.Visible : Visibility.Collapsed;
             this.BtnTheme.ToolTip = Strings.T("ThemeTooltip");
             this.CmbLanguage.ToolTip = Strings.T("LangTooltip");
-            this.Title = this.viewModel.AppTitle;
+            this.Title = this.viewModel.WindowTitle;
             this.UpdateThemeButton();
         }
 

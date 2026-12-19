@@ -53,6 +53,9 @@
     <Resource Include="Icons\log.png" />
     <Resource Include="Icons\log-white.png" />
     <Resource Include="Icons\log.svg" />
+    <Resource Include="Icons\sun.png" />
+    <Resource Include="Icons\moon.png" />
+    <Resource Include="Icons\moon-dark.png" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="App.xaml.cs">
