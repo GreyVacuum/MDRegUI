@@ -141,6 +141,7 @@ namespace MDRegUI.Localization
             { "TaskManager_ExecutionComplete", "Execution complete." },
             { "Task_ProcessExitCodeFailure", "Process returned exit code {0}. Execution failed." },
             { "Task_OsVersionTooLow_NoFeature", "Windows version is too low. This feature is not available." },
+            { "RegistryKeyUnavailable", "The required registry key could not be opened. Skipped (no change made)." },
 
             // ---- Task descriptions（分组列表 + 日志分组名）----
             { "Task_BasicInfo", "System basic info" },
@@ -362,6 +363,7 @@ namespace MDRegUI.Localization
             { "TaskManager_ExecutionComplete", "执行完成。" },
             { "Task_ProcessExitCodeFailure", "进程返回退出码 {0}，执行失败。" },
             { "Task_OsVersionTooLow_NoFeature", "Windows 版本过低，此功能不可用。" },
+            { "RegistryKeyUnavailable", "无法打开所需的注册表键，已跳过（未做任何更改）。" },
 
             { "Task_BasicInfo", "系统基本信息" },
             { "Task_RuntimeComponent", "运行库检查" },
@@ -580,6 +582,7 @@ namespace MDRegUI.Localization
             { "TaskManager_ExecutionComplete", "執行完成。" },
             { "Task_ProcessExitCodeFailure", "處理程序傳回結束代碼 {0}，執行失敗。" },
             { "Task_OsVersionTooLow_NoFeature", "Windows 版本過低，此功能不可用。" },
+            { "RegistryKeyUnavailable", "無法開啟所需的登錄檔鍵，已略過（未做任何變更）。" },
 
             { "Task_BasicInfo", "系統基本資訊" },
             { "Task_RuntimeComponent", "執行庫檢查" },
@@ -797,6 +800,7 @@ namespace MDRegUI.Localization
             { "TaskManager_ExecutionComplete", "Выполнение завершено." },
             { "Task_ProcessExitCodeFailure", "Процесс завершился с кодом {0}. Выполнение не удалось." },
             { "Task_OsVersionTooLow_NoFeature", "Версия Windows слишком старая. Эта возможность недоступна." },
+            { "RegistryKeyUnavailable", "Не удалось открыть необходимый раздел реестра. Пропущено (изменения не внесены)." },
             { "Task_BasicInfo", "Базовая информация о системе" },
             { "Task_RuntimeComponent", "Компоненты среды выполнения" },
             { "Task_EncodingCheck", "Проверка страницы кодировки ANSI" },

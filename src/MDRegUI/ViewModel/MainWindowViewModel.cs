@@ -121,17 +121,9 @@ namespace MDRegUI.ViewModel
         public string AppSubtitle { get { return BrandText(AppConfig.Current.AppSubtitle, "AppSubtitle"); } }
         public string AuthorDisplay { get { return BrandText(AppConfig.Current.AuthorDisplay, "AuthorDisplay"); } }
 
-        // 日志/诊断文件名前缀：跟随品牌短名，清洗掉文件名非法字符；为空则回退内置名。
-        public string FilePrefix
-        {
-            get
-            {
-                string raw = this.AppName;
-                if (string.IsNullOrWhiteSpace(raw)) { return "MDRegUI"; }
-                string safe = new string(raw.Where(c => !Path.GetInvalidFileNameChars().Contains(c) && c != ' ').ToArray()).Trim();
-                return safe.Length == 0 ? "MDRegUI" : safe;
-            }
-        }
+        // 日志/诊断文件名前缀：与 CleanupService 共用 AppConfig.GetFilePrefix() 单一事实源，
+        // 避免"生成用一套前缀、清理识别用另一套"的契约分叉。
+        public string FilePrefix { get { return AppConfig.Current.GetFilePrefix(); } }
         public string WindowHeader { get { return this.IsRunning ? Strings.F("BtnRunRunning", this.mainTaskManager == null ? 0 : this.mainTaskManager.WaitCount) : ""; } }
 
         public bool ShowSourceProject { get { return AppConfig.Current.ShowSourceProject; } }

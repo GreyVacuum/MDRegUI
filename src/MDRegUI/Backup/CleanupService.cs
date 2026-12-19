@@ -67,13 +67,10 @@ namespace MDRegUI.Backup
             return false;
         }
 
-        /// <summary>与 MainWindowViewModel.FilePrefix 等价的品牌前缀（清洗非法字符，空则 MDRegUI）。</summary>
+        /// <summary>品牌前缀：共用 AppConfig.GetFilePrefix() 单一事实源，与文件名生成端保持一致。</summary>
         private static string BrandFilePrefix()
         {
-            string raw = AppConfig.Current.AppDisplayName;
-            if (string.IsNullOrWhiteSpace(raw)) { return "MDRegUI"; }
-            string safe = new string(raw.Where(c => !Path.GetInvalidFileNameChars().Contains(c) && c != ' ').ToArray()).Trim();
-            return safe.Length == 0 ? "MDRegUI" : safe;
+            return AppConfig.Current.GetFilePrefix();
         }
 
         /// <summary>枚举可清理的备份批次与日志文件。仅直系子级 + 命名匹配者。</summary>

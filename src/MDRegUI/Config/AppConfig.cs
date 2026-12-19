@@ -410,6 +410,20 @@ namespace MDRegUI.Config
         }
 
         /// <summary>
+        /// 日志/诊断文件名前缀（单一事实源）：取品牌短名 AppDisplayName，
+        /// 清洗掉 Windows 文件名非法字符与空格；空/全非法时回退 "MDRegUI"。
+        /// 文件名生成（MainWindowViewModel）与清理识别（CleanupService）必须共用此方法，
+        /// 避免两处重复实现将来分叉导致"新日志无法清理"。
+        /// </summary>
+        public string GetFilePrefix()
+        {
+            string raw = AppDisplayName;
+            if (string.IsNullOrWhiteSpace(raw)) { return "MDRegUI"; }
+            string safe = new string(raw.Where(c => !Path.GetInvalidFileNameChars().Contains(c) && c != ' ').ToArray()).Trim();
+            return safe.Length == 0 ? "MDRegUI" : safe;
+        }
+
+        /// <summary>
         /// 解析游戏根目录：开关关闭时就是 exe 所在目录(basePath)；
         /// 开启时按 GameDir 相对 exe 解析（".."退一步、"../.."退两步，也接受反斜杠或绝对路径）；
         /// 配置为空/非法时回退到 basePath 的父目录（退一步）。

@@ -169,7 +169,14 @@ namespace MDRegUI.ViewModel.Tasks
             using (var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default))
             using (var key = hkcu.OpenSubKey(@"Control Panel\Desktop", true))
             {
-                object val = key == null ? null : key.GetValue("ForegroundLockTimeout");
+                // 与本方法内读取处的判空保持一致：键打不开时不能走到 key.SetValue 触发 NRE。
+                // 以 Warn 告知而非让 BackgroundWorker 报一句难懂的 NullReferenceException。
+                if (key == null)
+                {
+                    TaskReporter.Warn(this, Strings.T("RegistryKeyUnavailable"));
+                    return;
+                }
+                object val = key.GetValue("ForegroundLockTimeout");
                 int valDword = val == null ? 0 : Convert.ToInt32(val, CultureInfo.InvariantCulture);
                 int valDefault = AppConfig.Current.ForegroundLockTimeoutMs; // 默认 0x30D40，与上游一致
                 if (valDword >= valDefault)
@@ -213,6 +220,12 @@ namespace MDRegUI.ViewModel.Tasks
 
             using (var registryKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager", true))
             {
+                // 与上面只读打开处一致：键不可写/不存在时不能解引用 null。
+                if (registryKey == null)
+                {
+                    TaskReporter.Warn(this, Strings.T("RegistryKeyUnavailable"));
+                    return;
+                }
                 const string keyName = "ExcludeFromKnownDlls";
                 object exclusiveDlls = registryKey.GetValue(keyName);
                 if (exclusiveDlls == null)
