@@ -24,7 +24,7 @@ MDRegUI is a one-click tool for RA2/YR mod packs and players: it writes game reg
 | ✅ **Task hover descriptions** | Hover any task to see "what it does · what it touches · restorable or not" — structured in all four languages |
 | ✅ **Day/night theme** | 🌙/☀️ one-click toggle, remembered |
 | ✅ **Silent mode** | `/silent` command-line switch for pack installer scripts (cfg defaults + auto backup + auto log) |
-| ✅ **Auto-save log** | Every run's log is saved to `Logs\` |
+| ✅ **Auto-save log** | Every run's log is saved to `RegDatas\Logs\` |
 | ✅ **Custom images** | Enable `EnableCustomImages` in `MDRegUI.cfg` to replace the app icon and top-bar emblem (off by default — built-in images used) |
 | ✅ **Defender exclusions** | One-click add of the game folder to Windows Defender exclusions to stop gamemd.exe / dlls being falsely flagged (restorable; uses official cmdlets, compatible with Tamper Protection) |
 | ✅ **Diagnostic report export** | The "Export diagnostics" button re-runs all read-only diagnostics and writes a shareable text report — no system changes, ideal for support requests |
@@ -33,7 +33,7 @@ MDRegUI is a one-click tool for RA2/YR mod packs and players: it writes game reg
 
 1. Place `MDRegUI.exe` (with `MDRegUI.cfg`) in the **game directory** (next to `gamemd.exe`).
 2. Run it, check the tasks you need, and click **▶ Start**.
-3. Modifying tasks automatically back up to `Backup\` beforehand; click **↺ Restore** to restore per batch and item.
+3. Modifying tasks automatically back up to `RegDatas\Backup\` beforehand; click **↺ Restore** to restore per batch and item.
 4. For installer scripts: `MDRegUI.exe /silent`.
 
 ## Build

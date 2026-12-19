@@ -60,7 +60,7 @@
                     <TextBlock x:Name="LblAuthor" FontSize="10"
                                Foreground="#F2D0D4" HorizontalAlignment="Right" />
                     <TextBlock x:Name="LblSourceProject" FontSize="10" Margin="0,2,0,0"
-                               Foreground="{DynamicResource BrAccent}" HorizontalAlignment="Right"
+                               Foreground="#F2D0D4" TextDecorations="Underline" HorizontalAlignment="Right"
                                Cursor="Hand" ToolTip="https://github.com/SadPencil/Mo3RegUI"
                                MouseLeftButtonUp="LblSourceProject_Click" />
                 </StackPanel>
