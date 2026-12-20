@@ -17,7 +17,7 @@ MDRegUI is a one-click tool for RA2/YR mod packs and players: it writes game reg
 | Capability | Description |
 |---|---|
 | ✅ **Selectable tasks** | 23 tasks can be freely checked in the UI; defaults come from `MDRegUI.cfg [Tasks]` |
-| ✅ **Auto backup + selectable restore** | Modifying tasks snapshot the original state before changes; the restore dialog groups by batch, allows per-item selection, defaults to changed items only, and restore itself is undoable |
+| ✅ **Auto backup + selectable restore** | Modifying tasks snapshot the original state before changes; the restore dialog groups by batch, allows per-item selection, defaults to changed items only, and restore itself is undoable. It **pre-checks backup-copy integrity**: file items whose `.bak` is missing are flagged and disabled up front, so you never learn about a failed restore only after clicking it. The bottom "auto-backup before changes" checkbox toggles this (on by default, cfg `AutoBackup`); turning it off makes changes non-undoable |
 | ✅ **No source changes to adapt** | Mod authors edit only `MDRegUI.cfg` (exe names, client INI name, task defaults, behavior params) — no code changes |
 | ✅ **Config validation** | Unrecognized cfg keys are reported as warnings in the log — never silently ignored |
 | ✅ **Multilingual UI** | 简体中文 / 繁體中文 / English / Русский (Russian); UI language = log language |

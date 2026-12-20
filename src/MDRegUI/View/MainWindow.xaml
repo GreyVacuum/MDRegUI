@@ -228,7 +228,12 @@
                 </StackPanel>
                 <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center"
                             Margin="2,8,2,0">
-                    <CheckBox x:Name="ChkAutoSaveLog" VerticalAlignment="Center"
+                    <CheckBox x:Name="ChkAutoBackup" VerticalAlignment="Center"
+                              IsChecked="{Binding AutoBackupEnabled, Mode=TwoWay}">
+                        <TextBlock x:Name="LblAutoBackup" FontSize="10"
+                                   Foreground="{DynamicResource BrTextSecondary}" />
+                    </CheckBox>
+                    <CheckBox x:Name="ChkAutoSaveLog" VerticalAlignment="Center" Margin="16,0,0,0"
                               IsChecked="{Binding AutoSaveLogEnabled, Mode=TwoWay}">
                         <TextBlock x:Name="LblAutoSaveLog" FontSize="10"
                                    Foreground="{DynamicResource BrTextSecondary}" />

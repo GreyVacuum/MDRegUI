@@ -23,6 +23,9 @@ namespace MDRegUI.Backup
         public string Description;    // 人话描述
         public bool IsIdentical;      // 当前状态与备份一致（无需还原）
         public string CurrentSummary; // 当前值摘要（悬停/第二行展示）
+        // 预检结果：File 项的 .bak 备份副本丢失/被清理。此类项事后无法还原，UI 上禁止勾选。
+        // 仅对 Original!=NOT_PRESENT 的 File 项有意义；其它类型恒为 false。
+        public bool BackupMissing;
     }
 
     /// <summary>
@@ -71,6 +74,8 @@ namespace MDRegUI.Backup
                     {
                         var item = ParseLine(line, Path.GetFileName(batch), batch);
                         if (item == null) { continue; }
+                        // 预检：File 项若原值存在但 .bak 副本已丢失，标记出来（UI 禁止还原，避免事后失败）。
+                        item.BackupMissing = IsBackupCopyMissing(item);
                         try { item.IsIdentical = CheckIdentical(item); }
                         catch (Exception) { item.IsIdentical = false; } // 状态判定失败→按"可还原"显示，交由用户判断
                         items.Add(item);
@@ -124,6 +129,27 @@ namespace MDRegUI.Backup
             return item;
         }
 
+        /// <summary>
+        /// 文件备份副本的唯一路径来源：BatchDir + FileRef（FileRef 用反斜杠分隔，兼容 cfg 里的正斜杠）。
+        /// CheckIdentical / Restore / 预检三处共用，避免拼接规则分叉（教训#14）。
+        /// </summary>
+        private static string GetFileBackupPath(RestoreItem item)
+        {
+            return Path.Combine(item.BatchDir, item.FileRef.Replace('/', '\\'));
+        }
+
+        /// <summary>
+        /// 预检：File 项原值存在(PRESENT)但备份副本 .bak 已不存在 → 事后无法还原，需提前标记。
+        /// 注册表/防火墙/Defender 项的原值存在清单里（或只记存在性），不依赖独立副本，恒 false。
+        /// </summary>
+        private static bool IsBackupCopyMissing(RestoreItem item)
+        {
+            if (item.Kind != BackupKind.File) { return false; }
+            if (item.Original == "NOT_PRESENT") { return false; } // 原本不存在→还原=删除文件，不需要 .bak
+            try { return !File.Exists(GetFileBackupPath(item)); }
+            catch (Exception) { return true; } // 路径异常→按缺失处理，禁止还原
+        }
+
         /// <summary>判定当前状态是否与备份一致（一致的项置灰"无需还原"）。</summary>
         private static bool CheckIdentical(RestoreItem item)
         {
@@ -150,8 +176,7 @@ namespace MDRegUI.Backup
                     bool exists = File.Exists(item.Target);
                     if (item.Original == "NOT_PRESENT") { return !exists; }
                     if (!exists) { return false; }
-                    string bakPath = Path.Combine(item.BatchDir, item.FileRef.Replace('/', '\\'));
-                    return FilesEqual(item.Target, bakPath);
+                    return FilesEqual(item.Target, GetFileBackupPath(item));
                 }
                 if (item.Kind == BackupKind.FirewallRule)
                 {
@@ -218,8 +243,9 @@ namespace MDRegUI.Backup
                         }
                         else
                         {
-                            string bakPath = Path.Combine(item.BatchDir, item.FileRef.Replace('/', '\\'));
-                            // 备份副本丢失/被保留策略清理：不能复制，更不能再报"已还原"。
+                            string bakPath = GetFileBackupPath(item);
+                            // 双保险：即使 UI 预检遗漏，副本缺失时也绝不报"已还原"。
+                            if (item.BackupMissing) { failedItems.Add(item.Description + " · " + item.Target); continue; }
                             if (File.Exists(bakPath))
                             {
                                 var info = new FileInfo(item.Target);

@@ -94,6 +94,19 @@ namespace MDRegUI.ViewModel
             this.ThemeCommand = new RelayCommand(this.ToggleTheme);
         }
 
+        // 执行前自动备份开关：玩家手动选择(UiState)优先，否则用 cfg 默认值。
+        // 关闭时 BackupStore 走 enabled=false，快照全部 no-op（任务仍执行，但事后不可还原）。
+        public bool AutoBackupEnabled
+        {
+            get { return UiState.Current.AutoBackup.HasValue ? UiState.Current.AutoBackup.Value : AppConfig.Current.AutoBackup; }
+            set
+            {
+                UiState.Current.AutoBackup = value;
+                UiState.Current.Save();
+                this.OnPropertyChanged("AutoBackupEnabled");
+            }
+        }
+
         // ---- 绑定属性 ----
         private bool isRunning;
         public bool IsRunning
@@ -262,7 +275,8 @@ namespace MDRegUI.ViewModel
             // 复位会触发 IsRunning true→false，静默模式的 onProp 因此正常收尾退出。
             try
             {
-                this.currentBackup = BackupStore.StartNew(this.basePath);
+                // 玩家关闭自动备份时 BackupStore 走 enabled=false：快照 no-op，任务仍执行但事后不可还原。
+                this.currentBackup = BackupStore.StartNew(this.basePath, this.AutoBackupEnabled);
 
                 var ctx = new TaskContext { GameDir = this.gameDir, Backup = this.currentBackup };
 
@@ -322,6 +336,14 @@ namespace MDRegUI.ViewModel
                 this.BackupSummary = this.lastBackupCount > 0
                     ? Strings.F("BackupSummary", this.lastBackupCount, this.lastBackupBatchName)
                     : "";
+            }
+
+            // 关闭自动备份且有修改类任务时，留一条醒目提示：本次改动不可撤销。
+            // 玩家事后常会疑惑"为什么还原列表里没有这次的修改"，这条日志解释原因。
+            if (!this.AutoBackupEnabled && this.Tasks.Any(t => t.IsEnabled && t.IsChecked && t.Modifies))
+            {
+                this.Messages.Add(new MessageItemViewModel(Strings.T("LogHeader"), MessageLevel.Warning,
+                    Strings.T("AutoBackupOffWarn"), "LogHeader"));
             }
 
             // 记忆勾选状态

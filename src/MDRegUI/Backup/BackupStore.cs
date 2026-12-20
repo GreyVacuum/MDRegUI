@@ -18,18 +18,24 @@ namespace MDRegUI.Backup
         public string BatchDir { get; private set; }
         public string BatchName { get; private set; }
         public int Count { get; private set; }
+        /// <summary>false=玩家关闭了自动备份：所有快照 no-op、不建批次目录、不落盘清单。
+        /// 撤销快照（Restore）始终以 enabled=true 创建，不受玩家开关影响。</summary>
+        public bool Enabled { get; private set; }
 
         private readonly List<string> manifestLines = new List<string>();
         private int fileIndex;
         // 并行任务会同时快照，清单行/计数/文件索引必须互斥，避免丢行与索引冲突
         private readonly object syncRoot = new object();
 
-        public static BackupStore StartNew(string basePath)
+        public static BackupStore StartNew(string basePath, bool enabled = true)
         {
             string name = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
             var store = new BackupStore();
+            store.Enabled = enabled;
             store.BatchName = name;
             store.BatchDir = Path.Combine(AppConfig.Current.ResolveBackupRoot(basePath), name);
+            // 关闭自动备份时不创建目录、不写清单头，避免留下空批次被还原/清理枚举到。
+            if (!enabled) { return store; }
             Directory.CreateDirectory(store.BatchDir);
             store.manifestLines.Add("# MDRegUI backup batch " + name);
             store.manifestLines.Add("# Format: Type|TaskId|Target|ValueName|Kind|Original|FileRef|Description");
@@ -42,6 +48,7 @@ namespace MDRegUI.Backup
         /// </summary>
         public void SnapshotRegistryValue(string taskId, string hive, string keyPath, string valueName, string description)
         {
+            if (!this.Enabled) { return; }
             object original = null;
             bool exists = false;
             bool readError = false;
@@ -85,6 +92,7 @@ namespace MDRegUI.Backup
         /// <summary>文件快照：复制原文件到批次目录；原文件不存在记录 NOT_PRESENT。必须在修改前调用。</summary>
         public void SnapshotFile(string taskId, string filePath, string description)
         {
+            if (!this.Enabled) { return; }
             string refName = "-";
             bool exists = false;
             // 与写入方共用同一把文件锁：多个并行任务会修改同一个 RA2MD.ini / cnc-ddraw.ini，
@@ -127,6 +135,7 @@ namespace MDRegUI.Backup
         /// <summary>防火墙规则快照：记录规则执行前是否存在（原本存在→还原时跳过；原本不存在→还原时删除）。</summary>
         public void SnapshotFirewallRule(string taskId, string ruleName, bool existedBefore, string description)
         {
+            if (!this.Enabled) { return; }
             lock (this.syncRoot)
             {
                 manifestLines.Add(string.Join("|",
@@ -143,6 +152,7 @@ namespace MDRegUI.Backup
         /// </summary>
         public void SnapshotDefenderExclusion(string taskId, string path, bool existedBefore, string description)
         {
+            if (!this.Enabled) { return; }
             lock (this.syncRoot)
             {
                 manifestLines.Add(string.Join("|",
@@ -154,6 +164,7 @@ namespace MDRegUI.Backup
 
         public void SaveManifest()
         {
+            if (!this.Enabled) { return; }
             string[] snapshot;
             lock (this.syncRoot) { snapshot = manifestLines.ToArray(); }
             File.WriteAllLines(Path.Combine(BatchDir, "manifest.txt"), snapshot, new UTF8Encoding(false));

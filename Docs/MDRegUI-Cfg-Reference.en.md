@@ -50,6 +50,7 @@ edits to adapt the tool — **no source code changes required**.
 | `RetentionRuns` | Restore dialog batch cleanup on startup & after runs | None |
 | `BackupDir` | Backup batch root directory (relative to exe dir or absolute; empty/invalid falls back to `RegDatas/Backup`) | `RegDatas/Backup` |
 | `LogDir` | Log directory (relative to exe dir or absolute; empty/invalid falls back to `RegDatas/Logs`) | `RegDatas/Logs` |
+| `AutoBackup` | Whether to snapshot original state (registry/files) before modifying tasks, for restore; the bottom-of-window checkbox can toggle this and takes precedence. ⚠ Off = changes cannot be undone | `true` |
 | `AutoSaveLog` | Whether to auto-save the log to `LogDir` after each run; the bottom-of-window checkbox can toggle this and takes precedence | `true` |
 | Any unknown key | — | **Warned in log** |
 
@@ -131,6 +132,7 @@ VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxw
 RetentionRuns=0
 BackupDir=RegDatas/Backup
 LogDir=RegDatas/Logs
+AutoBackup=true
 AutoSaveLog=true
 ```
 
@@ -162,6 +164,14 @@ AutoSaveLog=true
   the new version only uses the RegDatas directory; old root-level `Backup\` /
   `Logs\` are left untouched (not migrated) — handle them yourself if needed.
   Switching to a custom directory likewise does not migrate data.
+- **`AutoBackup`**: `true` (default) snapshots the original state before
+  modifying tasks so they can be restored; `false` still runs the changes but
+  does **not** back them up, so they **cannot be undone**. The main window has
+  an "auto-backup before changes" checkbox at the bottom (hover for risk hint);
+  a manual choice is stored in `MDRegUI.ini` and takes precedence over this
+  default. If auto-backup was off for a run that made changes, a warning is
+  written to the log. Note: the undo snapshot taken by the restore operation is
+  **not** affected by this switch (it is a safety net, always enabled).
 - **`AutoSaveLog`**: `true` (default) auto-writes the log to `LogDir` after each
   run; `false` disables auto-saving. The main window has an "auto-save log after
   each run" checkbox at the bottom; a manual choice is stored in `MDRegUI.ini`
@@ -172,6 +182,11 @@ AutoSaveLog=true
   anything, into `Backup\<batch>\`. Restore = write back the original state;
   values/files/exclusions that did not exist before are removed on restore.
   Restoring snapshots the current state first, so restore itself is undoable.
+- **Backup pre-check**: when the restore dialog opens, it verifies each file item's
+  `.bak` copy still exists (registry/firewall/Defender originals live in the manifest,
+  not a separate copy). If a copy was cleaned up or lost, that item is flagged
+  "backup copy missing → cannot restore" and disabled up front, so you never learn
+  about a failed restore only after clicking it.
 - **`DefenderExclusion` task** (**off by default**): adds the game folder to Windows
   Defender exclusions to stop `gamemd.exe` / dlls being falsely flagged and quarantined.
   It uses the official PowerShell cmdlet (`Add-MpPreference -ExclusionPath`), compatible

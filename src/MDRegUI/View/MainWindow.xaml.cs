@@ -113,6 +113,8 @@ namespace MDRegUI.View
             this.LblLog.Text = Strings.T("LogHeader");
             this.LblLogHint.Text = Strings.T("LogHint");
             this.LblHint.Text = Strings.T("HintHover");
+            this.LblAutoBackup.Text = Strings.T("AutoBackup");
+            this.ChkAutoBackup.ToolTip = Strings.T("AutoBackupTip");
             this.LblAutoSaveLog.Text = Strings.T("AutoSaveLog");
             this.BtnSaveLog.Content = Strings.T("BtnSaveLog");
             this.BtnDiag.Content = Strings.T("BtnDiag");

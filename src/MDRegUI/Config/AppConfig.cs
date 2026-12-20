@@ -83,6 +83,9 @@ namespace MDRegUI.Config
         // 统一用正斜杠：Windows 与 .NET 均支持，避免反斜杠在跨平台/配置文件中的歧义。
         public string BackupDir = "RegDatas/Backup";
         public string LogDir = "RegDatas/Logs";
+        // 执行任务前是否自动快照原始状态（注册表/文件），供"还原备份"撤销。默认 true（保持内置行为）。
+        // 关闭后修改类任务仍会执行，但不产生备份、事后无法用"还原备份"撤销——界面有风险提示。
+        public bool AutoBackup = true;
         // 执行任务后是否自动把日志落盘到日志目录。默认 true（保持内置行为）。
         public bool AutoSaveLog = true;
 
@@ -175,7 +178,7 @@ namespace MDRegUI.Config
                         "Ra2InstallPathExe", "YrInstallPathExe", "VulnerableAvExes",
                     }
                 },
-                { "Backup", new List<string> { "RetentionRuns", "BackupDir", "LogDir", "AutoSaveLog" } },
+                { "Backup", new List<string> { "RetentionRuns", "BackupDir", "LogDir", "AutoBackup", "AutoSaveLog" } },
             };
             return known;
         }
@@ -282,6 +285,7 @@ namespace MDRegUI.Config
                         // 路径值用 StripPathComment：只认「空白+分号」行尾注释，保留路径中的 '#'。
                         else if (key.Equals("BackupDir", StringComparison.OrdinalIgnoreCase)) BackupDir = StripPathComment(value);
                         else if (key.Equals("LogDir", StringComparison.OrdinalIgnoreCase)) LogDir = StripPathComment(value);
+                        else if (key.Equals("AutoBackup", StringComparison.OrdinalIgnoreCase)) AutoBackup = ParseBool(v, AutoBackup);
                         else if (key.Equals("AutoSaveLog", StringComparison.OrdinalIgnoreCase)) AutoSaveLog = ParseBool(v, AutoSaveLog);
                         break;
                 }

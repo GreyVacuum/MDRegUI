@@ -46,6 +46,7 @@
 | `RetentionRuns` | 还原对话框在启动及每次执行后的批次清理 | 无 |
 | `BackupDir` | 备份批次根目录（相对 exe 目录或绝对路径；空/非法回退 `RegDatas/Backup`） | `RegDatas/Backup` |
 | `LogDir` | 日志目录（相对 exe 目录或绝对路径；空/非法回退 `RegDatas/Logs`） | `RegDatas/Logs` |
+| `AutoBackup` | 执行任务前是否自动备份原始状态（注册表/文件）供还原；界面底部复选框可切换并优先生效。⚠ 关闭后修改不可撤销 | `true` |
 | `AutoSaveLog` | 每次执行任务后是否自动保存日志到 `LogDir`；界面底部复选框可切换并优先生效 | `true` |
 | 任何未知键 | — | **在日志中告警** |
 
@@ -127,6 +128,7 @@ VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxw
 RetentionRuns=0
 BackupDir=RegDatas/Backup
 LogDir=RegDatas/Logs
+AutoBackup=true
 AutoSaveLog=true
 ```
 
@@ -141,8 +143,10 @@ AutoSaveLog=true
   - **注意**：这两项控制的是"任务是否存在/可用"，优先级高于 `[Tasks]` 下各任务的勾选默认值与 `MDRegUI.ini` 记忆——被隐藏或禁用的任务，无论默认值或记忆如何都不会执行。
 - **`RetentionRuns`**：`0` 表示永久保留所有备份批次；`N` 表示只保留最新的 N 个执行批次。
 - **`BackupDir` / `LogDir`**：默认把备份与日志统一收进 exe 目录下的 `RegDatas\Backup\` 与 `RegDatas\Logs\`（一个 RegDatas 文件夹管两类数据）。可改为其它目录（相对路径基于 exe 目录，也可用绝对路径），留空/非法回退默认。**升级注意**：新版本只使用新的 RegDatas 目录，不会迁移根目录旧的 `Backup\` / `Logs\`（旧目录原样保留，可自行处理）；切换自定义目录时同样不迁移数据。
+- **`AutoBackup`**：`true`（默认）表示执行修改类任务前自动快照原始状态供还原；改为 `false` 则修改照常执行但**不备份、事后无法撤销**。主窗口底部有"修改前自动备份"复选框可随时切换（悬停有风险提示），手选结果记入 `MDRegUI.ini` 并**优先于**此默认值。若本次关闭且执行了修改类任务，日志会留一条不可撤销警告。注意：还原操作自带的撤销快照**不受此开关影响**（那是安全网，始终启用）。
 - **`AutoSaveLog`**：`true`（默认）表示每次执行后自动把日志写入 `LogDir`；改为 `false` 则不自动落盘。主窗口底部有"执行后自动保存日志"复选框可随时切换，手选结果记入 `MDRegUI.ini` 并**优先于**此默认值。关闭自动保存不影响"保存日志"按钮的手动导出。
 - **备份语义**：每个修改类任务在改动前，都会把涉及的原始注册表值 / 文件 / 防火墙规则 / Defender 排除项是否存在快照到 `Backup\<批次>\`。还原 = 写回原始状态；原本不存在的值 / 文件 / 排除项在还原时会被删除。还原前会先对当前状态再次快照，因此还原操作本身也可撤销。
+- **备份预检**：还原对话框打开时会校验每个文件项的 `.bak` 副本是否仍存在（注册表/防火墙/Defender 项的原值存在清单里，不依赖独立副本）。若副本被清理或丢失，该项在列表中标记"备份副本已丢失 → 无法还原"并禁止勾选，避免点击还原后才报失败。
 - **`DefenderExclusion` 任务**（**默认关闭**）：把游戏目录加入 Windows Defender 排除项，防止 `gamemd.exe` / dll 被误报隔离。走官方 PowerShell cmdlet（`Add-MpPreference -ExclusionPath`），兼容 Defender 篡改防护，不直接写注册表；若 cmdlet 不可用或被策略拦截，只告警不影响其它任务。该任务可还原：原本不在排除列表的目录在还原时会被移除；原本已存在的（玩家自己的设置）保持不变。
   - **⚠ 风险提示**：排除后 Defender 不再**实时扫描**该目录（整棵目录树，含子文件夹）。感染型病毒（`Virus/Sality.*`、`Virus/Jadtre.*` 等）会寄生在 `.exe` 里、多态变形躲特征码，被排除的目录正是它们喜欢的传播环境。因此本任务默认不勾选，仅当你对游戏来源确信时显式设 `true` 或在界面勾选；拿不准请先做一次**完全扫描**（排除不影响按需/计划扫描，第三方杀软也不受影响）。界面另有"导出诊断报告"按钮，重跑全部只读诊断并生成可分享文本，不修改系统。
 - **界面语言**：支持 `auto` / `zh-Hans` / `zh-Hant` / `en` / `ru`（俄语），手动选择记入 `MDRegUI.ini`，界面语言即日志语言。

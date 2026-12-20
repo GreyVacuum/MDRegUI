@@ -38,12 +38,14 @@ namespace MDRegUI.View
                     }
                 }
             }
-            public bool CanRestore { get { return !this.Item.IsIdentical; } }
+            // 备份副本缺失的 File 项不可还原（事前预检拦截），避免用户勾选后还原失败。
+            public bool CanRestore { get { return !this.Item.IsIdentical && !this.Item.BackupMissing; } }
             public bool IsVisible { get { return true; } }
             public string StatusText
             {
                 get
                 {
+                    if (this.Item.BackupMissing) { return Strings.T("RestoreBackupMissing"); }
                     if (this.Item.Original == "READ_ERROR") { return Strings.T("RestoreOriginalReadError"); }
                     return this.Item.IsIdentical ? Strings.T("RestoreStatusSame") : Strings.T("RestoreStatusDiff");
                 }
@@ -77,7 +79,8 @@ namespace MDRegUI.View
             public bool Selected
             {
                 get { return this.selected; }
-                set { this.SetProperty(ref this.selected, value, "Selected"); }
+                // 不可还原项（已一致 / 备份副本缺失）永远不勾选，防御所有赋值路径（构造、全选、差异选）。
+                set { this.SetProperty(ref this.selected, value && this.CanRestore, "Selected"); }
             }
         }
 
