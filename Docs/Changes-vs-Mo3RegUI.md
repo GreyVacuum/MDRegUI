@@ -137,6 +137,21 @@
 | 48 | 还原对话框在 UI 线程同步执行 `Restore`（逐项 netsh，每项最长 60 秒），窗口假死数分钟 | 移入 `BackgroundWorker`：执行期禁用全部按钮 + Wait 光标 + `Closing` 阻止关窗，完成后回 UI 线程弹结果并刷新 |
 | 49 | 还原删除防火墙规则不看 exitCode 即计入「已还原」，删除失败虚报成功 | 仅 `exitCode==0` 才 `restored++` |
 | 50 | `App.xaml.cs` 捕获 `AbandonedMutexException` 属死代码（`Mutex` 构造函数不抛该异常），注释误导维护者 | 移除 try/catch，按真实语义重写注释（崩溃残留互斥体由 OS 回收，`createdNew=false` 仅表示另一实例运行中） |
+| 51 | **新增功能**：感染文件检测任务 `InfectedExeCheck`（只读诊断，上游不存在） | 见下方「感染文件检测」专节；配套 cfg 键 `InfectedExeCheck`（[Tasks]）与 `InfectedExeKnownGoodHashes`（[TaskParams]） |
+
+### 感染文件检测（InfectedExeCheck，只读）
+
+检测依据全部来自公开资料且多源一致，不做任何猜测式判定：
+
+- **Win32.Parite/Pinfi 结构特征**：入口点指向最后一个节区，且该节区名以 `.` 开头 + 随机字母（如 `.mpg` / `.heb` / `.spm-`）。来源：TeamT5《Win32.Parite 深度分析與掃描程式》、Microsoft MMPC《Virus:Win32/Parite》、CSDN《遭遇"帕日特"》。
+- **Ramnit 特征**：追加节区名 `.rmnet`（精确匹配黑名单）。
+- **PE 校验和弱信号**：仅当 PE 头声明校验和非零且与实际计算不符时提示（很多老 EXE 从不维护校验和，明确标注「可能误报」）。
+- **已知好 SHA256 白名单**：cfg `InfectedExeKnownGoodHashes` 登记后命中即报「已验证干净」。
+- **良性节名白名单**（`.text`/`.rdata`/`.reloc` 等）降低 Parite 启发式误报。
+
+**明确不做自动清除（disinfection）**：Parite 修复算法的三个关键环节公开资料不完整——①入口点多态解码器逐样本变形，无公开的解析算法；②OEP 解码所需的 16 字节密钥运算（TeamT5 分析中的 `sub_40232C`）未公开；③导入表被插入的 `LoadLibraryA`/`GetProcAddress` 原名还原位置未公开。字节级实现只能靠猜，违反本项目「禁止猜测式修复」硬门槛。因此本任务只报告「疑似感染」并给出验证指引（比对可信 SHA256 / 杀软全盘扫描），绝不修改任何文件、绝不声称「已清除」。
+
+验证方式：对 40 个官方 .NET Framework 4.0 引用程序集实测，校验和算法 40/40 与官方声明值吻合、零误报；对合成「模拟 Parite 感染」PE（EP 指向 `.mpg` 末节）实测正中命中。
 
 完整逐轮核验记录见 [`Docs/Audit-50-Passes.md`](Audit-50-Passes.md) 与 [`Docs/Audit-Round2-56-Checks.md`](Audit-Round2-56-Checks.md)（第二轮：50 轮总矩阵 + 每个 bug 一条专项回归检查，56/56 PASS）。
 

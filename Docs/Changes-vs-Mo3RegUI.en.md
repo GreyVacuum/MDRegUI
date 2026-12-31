@@ -149,6 +149,21 @@ A 50-pass matrix (10 build/project, 15 concurrency/state, 15 correctness/data sa
 | 48 | The restore dialog ran `Restore` synchronously on the UI thread (per-item netsh, up to 60 s each), freezing the window for minutes | Moved to a `BackgroundWorker`: buttons disabled + wait cursor + `Closing` cancelled while running; result shown and list refreshed back on the UI thread |
 | 49 | Firewall rule deletion counted as "restored" regardless of exit code, over-reporting success | Only count `restored++` when `exitCode==0` |
 | 50 | `App.xaml.cs` caught `AbandonedMutexException` — dead code (`Mutex` constructors never throw it) with a misleading comment | Removed the try/catch; rewrote the comment to match real semantics (the OS reclaims mutexes of dead processes; `createdNew=false` only means another instance is running) |
+| 51 | **New feature**: infected-file check task `InfectedExeCheck` (read-only diagnostic; absent upstream) | See the "Infected file check" section below; adds cfg keys `InfectedExeCheck` ([Tasks]) and `InfectedExeKnownGoodHashes` ([TaskParams]) |
+
+### Infected file check (InfectedExeCheck, read-only)
+
+All detection signatures come from public sources with multi-source agreement; nothing is guesswork:
+
+- **Win32.Parite/Pinfi structural signature**: entry point points into the trailing section whose name starts with `.` plus random letters (e.g. `.mpg` / `.heb` / `.spm-`). Sources: TeamT5 "Win32.Parite in-depth analysis and scanner", Microsoft MMPC "Virus:Win32/Parite", CSDN "Encountering Parite".
+- **Ramnit signature**: appended section named `.rmnet` (exact-match blacklist).
+- **PE checksum weak indicator**: reported only when the header checksum is non-zero and mismatches the computed value (many legacy EXEs never maintain it; explicitly labeled as possible false positive).
+- **Known-good SHA256 whitelist**: entries recorded in cfg `InfectedExeKnownGoodHashes` report "verified clean" on match.
+- **Benign section-name whitelist** (`.text`/`.rdata`/`.reloc` etc.) reduces Parite-heuristic false positives.
+
+**Automatic disinfection is deliberately not implemented**: three key steps of the Parite repair algorithm are undocumented — (1) the polymorphic decoder at the entry point mutates per sample with no public parsing algorithm; (2) the 16-byte key computation for the OEP decode (`sub_40232C` in TeamT5's analysis) is unpublished; (3) where the original names of the injected `LoadLibraryA`/`GetProcAddress` imports are stored for restoration is unpublished. A byte-level implementation would be guesswork, violating this project's no-guesswork hard rule. The task therefore only reports "suspected infection" with verification guidance (compare against a trusted SHA256 / full antivirus scan); it never modifies any file and never claims "disinfected".
+
+Verification: on 40 official .NET Framework 4.0 reference assemblies the checksum algorithm matched the official declared values 40/40 with zero false positives; a synthesized "simulated Parite infection" PE (entry point in a `.mpg` trailing section) was detected on the spot.
 
 See the per-pass verification matrix in [`Docs/Audit-50-Passes.md`](Audit-50-Passes.md) and [`Docs/Audit-Round2-56-Checks.md`](Audit-Round2-56-Checks.md) (round 2: 50-pass matrix plus one dedicated regression check per discovered bug — 56/56 PASS).
 

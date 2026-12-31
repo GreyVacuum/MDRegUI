@@ -78,6 +78,7 @@
     <Compile Include="ViewModel\Tasks\TaskCatalog.cs" />
     <Compile Include="ViewModel\Tasks\TaskFramework.cs" />
     <Compile Include="ViewModel\Tasks\DiagnosticsTasks.cs" />
+    <Compile Include="ViewModel\Tasks\SecurityTasks.cs" />
     <Compile Include="ViewModel\Tasks\RegistryTasks.cs" />
     <Compile Include="ViewModel\Tasks\FileTasks.cs" />
   </ItemGroup>

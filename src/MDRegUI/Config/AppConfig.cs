@@ -46,6 +46,11 @@ namespace MDRegUI.Config
             "cncnet5.dll", "ares.dll", "Phobos.dll", "Syringe.exe", "Resources/ddraw_dxwnd.dll",
         });
 
+        /// <summary>
+        /// InfectedExeCheck 的已知干净文件哈希白名单：文件名（不含路径，不区分大小写）→ 64 位十六进制 SHA256。
+        /// </summary>
+        public Dictionary<string, string> InfectedExeKnownGoodHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         // ---- [Backup] ----
         public int RetentionRuns = 0;
 
@@ -104,6 +109,7 @@ namespace MDRegUI.Config
                     "Tasks", new List<string>
                     {
                         "BasicInfo", "RuntimeComponent", "EncodingCheck", "PathCheck", "QRes", "FalsePositive",
+                        "InfectedExeCheck",
                         "SpeakerNum", "NetworkInterface", "DirectXRuntime",
                         "Ra2Reg", "CompatibilitySetting", "ForegroundLockTimeout", "DDrawDLL", "ProcessMitigation",
                         "FirewallSetting", "XboxGameBar",
@@ -116,6 +122,7 @@ namespace MDRegUI.Config
                         "MaxGameResolution", "FallbackGameResolution", "ForegroundLockTimeoutMs",
                         "CnCDDrawDllName", "CnCDDrawIniName", "ClientVolumeDefault",
                         "Ra2InstallPathExe", "YrInstallPathExe", "VulnerableAvExes",
+                        "InfectedExeKnownGoodHashes",
                     }
                 },
                 { "Backup", new List<string> { "RetentionRuns" } },
@@ -184,6 +191,9 @@ namespace MDRegUI.Config
                                 VulnerableAvExes = v.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
                                     .Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
                                 break;
+                            case "infectedexeknowngoodhashes":
+                                ParseKnownGoodHashes(v);
+                                break;
                         }
                         break;
                     case "backup":
@@ -199,6 +209,33 @@ namespace MDRegUI.Config
             catch (Exception)
             {
                 Warnings.Add(string.Format("Invalid value '{0}' for '{1}' in [{2}]; default kept.", v, key, section));
+            }
+        }
+
+        /// <summary>
+        /// 解析 InfectedExeKnownGoodHashes：格式 "文件名=SHA256;文件名2=SHA256"。
+        /// 非法条目（缺 =、哈希长度/字符不合法）逐条告警并跳过，不静默忽略。
+        /// </summary>
+        private void ParseKnownGoodHashes(string v)
+        {
+            this.InfectedExeKnownGoodHashes.Clear();
+            foreach (string raw in v.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string entry = raw.Trim();
+                int eq = entry.IndexOf('=');
+                if (eq <= 0 || eq == entry.Length - 1)
+                {
+                    this.Warnings.Add(string.Format("Invalid InfectedExeKnownGoodHashes entry '{0}' (expected name=SHA256); entry skipped.", entry));
+                    continue;
+                }
+                string fileName = entry.Substring(0, eq).Trim();
+                string hash = entry.Substring(eq + 1).Trim().ToUpperInvariant();
+                if (fileName.Length == 0 || hash.Length != 64 || !hash.All(c => Uri.IsHexDigit(c)))
+                {
+                    this.Warnings.Add(string.Format("Invalid InfectedExeKnownGoodHashes entry '{0}' (name empty or hash is not 64 hex chars); entry skipped.", entry));
+                    continue;
+                }
+                this.InfectedExeKnownGoodHashes[fileName] = hash;
             }
         }
 
