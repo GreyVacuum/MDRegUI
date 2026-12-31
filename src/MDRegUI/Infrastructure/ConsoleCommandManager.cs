@@ -10,6 +10,8 @@ namespace MDRegUI.Infrastructure
     /// </summary>
     public static class ConsoleCommandManager
     {
+        // 单条外部命令的最长等待时间。防止 netsh / powershell 因策略拦截、杀软扫描或
+        // 交互式提示而永久挂起，令整个界面停在"执行中"且无法结束。
         private const int DefaultTimeoutMs = 60000;
 
         public static void RunConsoleCommand(string command, string argument, out int exitCode, out string stdOut, out string stdErr)
@@ -23,6 +25,7 @@ namespace MDRegUI.Infrastructure
             var errBuilder = new StringBuilder();
             var builderLock = new object();
             var process = new Process();
+            bool exited = false;
             try
             {
                 process.StartInfo = new ProcessStartInfo()
@@ -54,27 +57,43 @@ namespace MDRegUI.Infrastructure
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
 
-                if (!process.WaitForExit(timeoutMs))
+                exited = process.WaitForExit(timeoutMs);
+                if (!exited)
                 {
+                    // 超时：终止整棵进程树（cmd → netsh 等子进程一并清理），避免残留占用。
                     KillProcessTree(process);
                     process.WaitForExit(3000);
-                    throw new TimeoutException(string.Format(
-                        System.Globalization.CultureInfo.InvariantCulture,
-                        "Command '{0}' timed out after {1} ms.", command, timeoutMs));
                 }
-                // WaitForExit(int) 不等待异步输出事件全部完成，须再调用无参重载确保 flush。
+                // 无参 WaitForExit() 等待异步回调全部排空，避免末尾 stdout 丢失。
                 process.WaitForExit();
 
-                lock (builderLock)
-                {
-                    stdOut = outBuilder.ToString();
-                    stdErr = errBuilder.ToString();
-                }
-                exitCode = process.ExitCode;
+                try { exitCode = process.ExitCode; }
+                catch (Exception) { exitCode = -1; }
+            }
+            catch (Exception ex)
+            {
+                // 启动失败等异常：写入 stderr 让上层任务以警告呈现，不向上抛——
+                // 单条命令失败不应中断整个任务批次。
+                lock (builderLock) { errBuilder.AppendLine(ex.Message); }
+                exitCode = -1;
             }
             finally
             {
                 process.Dispose();
+            }
+
+            if (!exited && string.IsNullOrWhiteSpace(errBuilder.ToString()))
+            {
+                lock (builderLock)
+                {
+                    errBuilder.AppendLine("Command timed out after " + (timeoutMs / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + " seconds: " + command);
+                }
+            }
+
+            lock (builderLock)
+            {
+                stdOut = outBuilder.ToString();
+                stdErr = errBuilder.ToString();
             }
         }
 

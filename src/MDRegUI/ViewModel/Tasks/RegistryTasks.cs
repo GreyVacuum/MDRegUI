@@ -162,7 +162,13 @@ namespace MDRegUI.ViewModel.Tasks
             using (var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default))
             using (var key = hkcu.CreateSubKey(@"Control Panel\Desktop"))
             {
-                if (key == null) { throw new InvalidOperationException("Cannot open HKCU\\Control Panel\\Desktop for writing."); }
+                // 与本方法内读取处的判空保持一致：键打不开时不能走到 key.SetValue 触发 NRE。
+                // 以 Warn 告知而非让 BackgroundWorker 报一句难懂的 NullReferenceException。
+                if (key == null)
+                {
+                    TaskReporter.Warn(this, Strings.T("RegistryKeyUnavailable"));
+                    return;
+                }
                 object val = key.GetValue("ForegroundLockTimeout");
                 int valDword = val == null ? 0 : Convert.ToInt32(val, CultureInfo.InvariantCulture);
                 int valDefault = AppConfig.Current.ForegroundLockTimeoutMs; // 默认 0x30D40，与上游一致
@@ -207,7 +213,12 @@ namespace MDRegUI.ViewModel.Tasks
 
             using (var registryKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager", true))
             {
-                if (registryKey == null) { throw new InvalidOperationException("Cannot open HKLM Session Manager key for writing."); }
+                // 与上面只读打开处一致：键不可写/不存在时不能解引用 null。
+                if (registryKey == null)
+                {
+                    TaskReporter.Warn(this, Strings.T("RegistryKeyUnavailable"));
+                    return;
+                }
                 const string keyName = "ExcludeFromKnownDlls";
                 object exclusiveDlls = registryKey.GetValue(keyName);
                 if (exclusiveDlls == null)
@@ -255,9 +266,18 @@ namespace MDRegUI.ViewModel.Tasks
 
             bool hasASLRTurnedOffForGamemd;
             {
+                // 修改前备份：Set-ProcessMitigation 实质改写 IFEO\<exe>\MitigationOptions，
+                // 属修改类任务，必须先快照原值才能在「还原备份」中撤销（BackupStore 支持 Binary/QWord）。
+                string ifeoKeyPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + AppConfig.Current.GameExeName;
+                ctx.Backup.SnapshotRegistryValue(this.TaskId, "HKLM", ifeoKeyPath, "MitigationOptions",
+                    Strings.T("Backup_Desc_ProcessMitigation"));
+
                 int exitCode; string stdOut, stdErr;
+                // 与 DefenderExclusions 一致：显式绕过默认执行策略，否则 Restricted/AllSigned
+                // 策略下 Set-ProcessMitigation 被拦截，命令静默失败却显示"修改完成"。
                 ConsoleCommandManager.RunConsoleCommand("powershell.exe",
-                    "-Command \"Set-ProcessMitigation -Name " + AppConfig.Current.GameExeName + " -Disable ForceRelocateImages\"",
+                    "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Set-ProcessMitigation -Name "
+                        + AppConfig.Current.GameExeName + " -Disable ForceRelocateImages\"",
                     out exitCode, out stdOut, out stdErr);
 
                 if (!string.IsNullOrWhiteSpace(stdOut)) { TaskReporter.Info(this, stdOut.Trim()); }
@@ -268,7 +288,7 @@ namespace MDRegUI.ViewModel.Tasks
             {
                 int exitCode; string stdOut, stdErr;
                 ConsoleCommandManager.RunConsoleCommand("powershell.exe",
-                    "-Command \"((Get-ProcessMitigation -System).ASLR.ForceRelocateImages -eq [Microsoft.Samples.PowerShell.Commands.OPTIONVALUE]::ON) -as [int]\"",
+                    "-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"((Get-ProcessMitigation -System).ASLR.ForceRelocateImages -eq [Microsoft.Samples.PowerShell.Commands.OPTIONVALUE]::ON) -as [int]\"",
                     out exitCode, out stdOut, out stdErr);
 
                 if (!string.IsNullOrWhiteSpace(stdErr)) { TaskReporter.Warn(this, stdErr.Trim()); }
@@ -363,6 +383,8 @@ namespace MDRegUI.ViewModel.Tasks
             // 与系统区域设置无关的判定：规则匹配时 netsh 输出含表格虚线分隔行；
             // 无匹配时只输出本地化提示（英文 "No rules match..."、中文
             // "没有与指定标准相匹配的规则"——依赖英文字符串在中文系统上必然误判）。
+            // 弃用「回显规则名」判定：玩家自建规则名可能含非 ASCII 字符，
+            // chcp 65001 下回显可能转码损坏导致误判。与 RestoreService.FirewallRuleExists 一致。
             return exitCode == 0 && stdOut != null && stdOut.IndexOf("---", StringComparison.Ordinal) >= 0;
         }
 
@@ -435,6 +457,45 @@ namespace MDRegUI.ViewModel.Tasks
             }
             catch (Exception) { }
             return false;
+        }
+    }
+
+    /// <summary>
+    /// 将游戏目录加入 Windows Defender 排除项（可还原）。
+    /// 老版 gamemd.exe / *.dll 常被 Defender 误报并隔离，导致游戏文件缺失；
+    /// 排除整个游戏目录是最直接有效的修复。走官方 cmdlet，兼容篡改防护。
+    /// </summary>
+    public sealed class DefenderExclusionTask : TaskBase
+    {
+        public override string TaskId { get { return "DefenderExclusion"; } }
+        public override string DescriptionKey { get { return "Task_DefenderExclusion"; } }
+
+        public override void DoWork(TaskContext ctx)
+        {
+            string gameDir = ctx.GameDir;
+
+            // 修改前备份：记录该目录当前是否已排除（原本存在→还原时跳过，不动玩家自己的设置）
+            bool existedBefore = DefenderExclusions.IsExcluded(gameDir);
+            ctx.Backup.SnapshotDefenderExclusion(this.TaskId, gameDir, existedBefore,
+                Strings.T("Backup_Desc_DefenderExclusion"));
+
+            if (existedBefore)
+            {
+                TaskReporter.Info(this, Strings.T("DefenderExclusionTask_AlreadyExcluded"));
+                return;
+            }
+
+            string error;
+            if (DefenderExclusions.Add(gameDir, out error))
+            {
+                TaskReporter.Info(this, Strings.T("DefenderExclusionTask_Added"));
+            }
+            else
+            {
+                // cmdlet 不可用 / 被策略拦截：告警而非崩溃，游戏仍可运行（只是未加排除）
+                TaskReporter.Warn(this, Strings.F("DefenderExclusionTask_Failed",
+                    string.IsNullOrWhiteSpace(error) ? "(empty)" : error.Trim()));
+            }
         }
     }
 }

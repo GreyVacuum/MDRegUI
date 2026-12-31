@@ -17,7 +17,15 @@ edits to adapt the tool — **no source code changes required**.
 
 | Key | Where it takes effect | Silent-ignore risk |
 |---|---|---|
-| `[Tasks]` each key | First-launch checkbox default; misspelled task IDs trigger the unknown-key warning | None |
+| `AppTitle` | Top-bar heading + log/diagnostic report title (overrides built-in `AppNameFull`); empty = built-in | None |
+| `WindowTitle` | Window title bar (taskbar name): empty = same as `AppTitle`; set = independent from heading | None |
+| `AppSubtitle` | Top-bar subtitle (overrides built-in `AppSubtitle`); empty = built-in | None |
+| `AuthorDisplay` | Top-bar author text (overrides built-in `AuthorDisplay`); empty = built-in | None |
+| `AppDisplayName` | Program short name: log/diagnostic filename prefix; illegal chars filtered; empty = built-in `MDRegUI` | None |
+| `[Tasks]` each task-ID key | First-launch checkbox default; misspelled task IDs trigger the unknown-key warning | None |
+| `EnableTaskTrimming` | Trimming master switch: `false` disables trimming entirely and restores all tasks; default `true` = lists below apply | None (invalid falls back to true) |
+| `EnabledTasks` | Task allow-list (comma-separated): when non-empty, only listed tasks appear; others are hidden and never run; empty = show all | None |
+| `DisabledTasks` | Task deny-list (comma-separated): listed tasks are shown but greyed out, cannot be ticked, and are skipped on run | None |
 | `Language` | Startup UI language (auto = follow system) | None |
 | `GameName` | Window title, log header, messages | None |
 | `LauncherExeName` | Game-dir check + compatibility task + firewall task | None |
@@ -26,15 +34,25 @@ edits to adapt the tool — **no source code changes required**.
 | `RequireBlowfishRegistration` | Ra2Reg task Blowfish.dll step | None |
 | `CheckNonAsciiUsername` | UserName task check | None |
 | `FirewallRulePrefix` | Firewall rule names created / restored by prefix | None |
-| `ShowSourceProject` / `ShowAuthor` / `ShowGitHubLink` | UI attribution visibility (each independent; LICENSE & docs always ship) | None |
+| `ShowSourceProject` | Visibility of the top-bar "Source project: Mo3RegUI (GPLv3)" link (click opens the upstream repo); default `true` | None |
+| `ShowAuthor` / `ShowGitHubLink` | Visibility of the top-bar author text / bottom GitHub button (each independent; LICENSE & docs always ship) | None |
+| `GameDirFromParent` | Game-directory locating switch: `false` (default) = exe dir is the game dir; `true` = locate the game root above the exe via `GameDir` (for when the exe sits in a game subfolder) | None (invalid value falls back to false with a warning) |
+| `GameDir` | When `GameDirFromParent=true`, the game root relative to the exe: `..` one level up / `../..` two levels / absolute path; empty defaults to `..`. Backups/logs stay next to the exe and are unaffected | `..` |
+| `EnableCustomImages` | Custom-image master switch (default `false` = built-in images) | None (invalid value falls back to false with a warning) |
+| `CustomAppIcon` | Replace the `icon.ico` application icon (only when `EnableCustomImages=true`) | None (invalid path / decode failure falls back to built-in with a warning) |
+| `CustomBannerImage` | Replace the `soviet.png` top-bar emblem (only when `EnableCustomImages=true`) | None (invalid path / decode failure falls back to built-in with a warning) |
 | `MaxGameResolution` / `FallbackGameResolution` | Resolution task cap & fallback | None (format `WxH`; separator `x` / `X` / `×` accepted; invalid values fall back to default with a log warning) |
 | `ForegroundLockTimeoutMs` | ForegroundLockTimeout target value (ms) | None |
 | `CnCDDrawDllName` / `CnCDDrawIniName` | Renderer deployment & RemoveZoneIdentifier | None |
 | `ClientVolumeDefault` | ClientVolume rewrite value when invalid (0–1) | None |
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg InstallPath targets | None |
-| `VulnerableAvExes` | FalsePositive / InfectedExeCheck / DisinfectParite file list (`;`-separated, empty items filtered; the latter two append the game/launcher exes to the scan) | None |
+| `VulnerableAvExes` | FalsePositive / InfectedExeCheck / DisinfectParite file list (**comma**-separated, empty items filtered; the latter two append the game/launcher exes to the scan; legacy semicolon-separated configs still work — when the line has no comma it is split on semicolons; `;`/`#` are comment markers — do not use as separators) | None |
 | `InfectedExeKnownGoodHashes` | InfectedExeCheck known-good hash whitelist (`name=SHA256`, `;`-separated, hash must be 64 hex chars) | Empty |
 | `RetentionRuns` | Restore dialog batch cleanup on startup & after runs | None |
+| `BackupDir` | Backup batch root directory (relative to exe dir or absolute; empty/invalid falls back to `RegDatas/Backup`) | `RegDatas/Backup` |
+| `LogDir` | Log directory (relative to exe dir or absolute; empty/invalid falls back to `RegDatas/Logs`) | `RegDatas/Logs` |
+| `AutoBackup` | Whether to snapshot original state (registry/files) before modifying tasks, for restore; the bottom-of-window checkbox can toggle this and takes precedence. ⚠ Off = changes cannot be undone | `true` |
+| `AutoSaveLog` | Whether to auto-save the log to `LogDir` after each run; the bottom-of-window checkbox can toggle this and takes precedence | `true` |
 | Any unknown key | — | **Warned in log** |
 
 ## Full Template
@@ -43,6 +61,13 @@ edits to adapt the tool — **no source code changes required**.
 [Meta]
 ConfigVersion=1
 
+; Branding (for mods): empty = built-in 4-language text; set = fixed override, no language switch
+[Brand]
+; AppTitle=My RA2 MD — Custom Edition
+; WindowTitle=My RA2 MD (taskbar)
+; AppSubtitle=Built on the original · study use only
+; AuthorDisplay=Author: YourName
+; AppDisplayName=MyMod
 [General]
 Language=auto
 GameName=RA2-MD
@@ -56,8 +81,19 @@ FirewallRulePrefix=MDRegUI
 ShowSourceProject=true
 ShowAuthor=true
 ShowGitHubLink=true
+; Game-directory locating (enable when the exe sits in a game subfolder; search upward)
+GameDirFromParent=false
+GameDir=..
+; Custom images (default off = built-in icon.ico doctor icon / soviet.png emblem)
+EnableCustomImages=false
+; CustomAppIcon=MyImages\my-doctor.ico
+; CustomBannerImage=MyImages\my-banner.png
 
 [Tasks]
+; Task-list trimming (optional): empty = show all, none disabled
+; EnableTaskTrimming=true
+; EnabledTasks=BasicInfo,RuntimeComponent,Ra2Reg
+; DisabledTasks=DefenderExclusion
 BasicInfo=true
 RuntimeComponent=true
 EncodingCheck=true
@@ -75,6 +111,7 @@ ForegroundLockTimeout=true
 DDrawDLL=true
 ProcessMitigation=true
 FirewallSetting=true
+DefenderExclusion=false       ; off by default: exclusion stops real-time scanning of the game folder; file-infecting viruses hide in exes — enable only for trusted copies
 XboxGameBar=true
 UserName=true
 Resolution=true
@@ -92,11 +129,15 @@ CnCDDrawIniName=cnc-ddraw.ini
 ClientVolumeDefault=0.8
 Ra2InstallPathExe=RA2.EXE
 YrInstallPathExe=RA2MD.EXE
-VulnerableAvExes=cncnet5.dll;ares.dll;Phobos.dll;Syringe.exe;Resources/ddraw_dxwnd.dll
+VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxwnd.dll
 InfectedExeKnownGoodHashes=
 
 [Backup]
 RetentionRuns=0
+BackupDir=RegDatas/Backup
+LogDir=RegDatas/Logs
+AutoBackup=true
+AutoSaveLog=true
 ```
 
 ## Key Notes
@@ -104,15 +145,88 @@ RetentionRuns=0
 - **`[Tasks]`** only sets first-launch defaults. Once the player changes checkboxes,
   their choices live in `MDRegUI.ini` and win. Delete `MDRegUI.ini` to re-apply
   cfg defaults.
+- **`EnableTaskTrimming` / `EnabledTasks` / `DisabledTasks` (task-list trimming)**: for distributors who want to tailor which tasks players see.
+  - `EnableTaskTrimming` is the **master switch**, default `true` (lists apply). Set to `false` and both `EnabledTasks` / `DisabledTasks` are ignored — all tasks show again and none are disabled — handy for temporarily turning trimming off without deleting the list config. Invalid values fall back to `true`.
+  - `EnabledTasks` is an **allow-list**: once non-empty, only listed tasks appear;
+    all others are **completely hidden** and never run. Empty (default) = show all.
+  - `DisabledTasks` is a **deny-list**: listed tasks still appear but their checkbox
+    is greyed out and cannot be ticked; they are skipped on run and in silent mode,
+    and marked "disabled" in the UI.
+  - Both can be set together: the allow-list first decides "what shows", then the
+    deny-list decides "which of those are disabled". Both are comma-separated task
+    IDs, whitespace-tolerant, case-insensitive, de-duplicated; IDs not in the task
+    catalog produce a log warning to catch typos.
+  - **Note**: these control "whether a task exists / is usable" and take priority over
+    both the `[Tasks]` checkbox defaults and the `MDRegUI.ini` memory — a hidden or
+    disabled task never runs regardless of default or remembered state.
 - **`RetentionRuns`**: `0` keeps every backup batch forever; `N` keeps only the
   newest N run batches.
+- **`BackupDir` / `LogDir`**: by default both kinds of data are gathered under
+  one folder next to the exe: `RegDatas\Backup\` and `RegDatas\Logs\`. They can be
+  relocated (relative paths are based on the exe directory; absolute paths also
+  work); empty or invalid values fall back to those defaults. **Upgrade note**:
+  the new version only uses the RegDatas directory; old root-level `Backup\` /
+  `Logs\` are left untouched (not migrated) — handle them yourself if needed.
+  Switching to a custom directory likewise does not migrate data.
+- **`AutoBackup`**: `true` (default) snapshots the original state before
+  modifying tasks so they can be restored; `false` still runs the changes but
+  does **not** back them up, so they **cannot be undone**. The main window has
+  an "auto-backup before changes" checkbox at the bottom (hover for risk hint);
+  a manual choice is stored in `MDRegUI.ini` and takes precedence over this
+  default. If auto-backup was off for a run that made changes, a warning is
+  written to the log. Note: the undo snapshot taken by the restore operation is
+  **not** affected by this switch (it is a safety net, always enabled).
+- **`AutoSaveLog`**: `true` (default) auto-writes the log to `LogDir` after each
+  run; `false` disables auto-saving. The main window has an "auto-save log after
+  each run" checkbox at the bottom; a manual choice is stored in `MDRegUI.ini`
+  and takes precedence over this default. Turning auto-save off does not affect
+  the manual "Save log" button.
 - **Backup semantics**: every modifying task snapshots the original registry
-  value / file / firewall-rule existence **before** changing anything, into
-  `Backup\<batch>\`. Restore = write back the original state; values/files that
-  did not exist before are deleted on restore. Restoring snapshots the current
-  state first, so restore itself is undoable.
-- **Attribution keys** hide UI elements only. GPLv3 requires the LICENSE file and
-  `Docs/Changes-vs-Mo3RegUI.md` to ship with any distribution regardless.
+  value / file / firewall-rule / Defender-exclusion existence **before** changing
+  anything, into `Backup\<batch>\`. Restore = write back the original state;
+  values/files/exclusions that did not exist before are removed on restore.
+  Restoring snapshots the current state first, so restore itself is undoable.
+- **Backup pre-check**: when the restore dialog opens, it verifies each file item's
+  `.bak` copy still exists (registry/firewall/Defender originals live in the manifest,
+  not a separate copy). If a copy was cleaned up or lost, that item is flagged
+  "backup copy missing → cannot restore" and disabled up front, so you never learn
+  about a failed restore only after clicking it.
+- **`DefenderExclusion` task** (**off by default**): adds the game folder to Windows
+  Defender exclusions to stop `gamemd.exe` / dlls being falsely flagged and quarantined.
+  It uses the official PowerShell cmdlet (`Add-MpPreference -ExclusionPath`), compatible
+  with Tamper Protection, and never writes the registry directly; if the cmdlet is
+  unavailable or blocked by policy it only warns without affecting other tasks.
+  The task is restorable: folders not previously excluded are removed on restore,
+  while pre-existing (user-owned) exclusions are left untouched.
+  - **⚠ Security note**: an exclusion stops Defender from **real-time scanning** that
+    folder (the whole tree, including subfolders). File-infecting viruses
+    (`Virus/Sality.*`, `Virus/Jadtre.*`, etc.) hide inside `.exe` files and use
+    polymorphism to evade signatures — an excluded folder is exactly the environment
+    they thrive in. This task is therefore off by default; only set it to `true` (or
+    tick it in the UI) if you trust the game's source. If unsure, run a **full scan**
+    first (exclusions do not affect on-demand/scheduled scans, and third-party
+    antiviruses are unaffected). The UI also has
+  an "Export diagnostics" button that re-runs all read-only diagnostics into a
+  shareable text report without changing the system.
+- **UI language**: `auto` / `zh-Hans` / `zh-Hant` / `en` / `ru` (Russian). A manual
+  choice is remembered in `MDRegUI.ini`; the UI language is also the log language.
+- **`[Brand]` branding (mod-level)**: makes the UI's displayed "names" configurable so custom builds need no source changes.
+  - `AppTitle` overrides the **top-bar heading + log/diagnostic report title**; `WindowTitle` separately overrides the **window title bar (taskbar name)**, falling back to `AppTitle` when empty — the two can differ; `AppSubtitle` the top-bar subtitle; `AuthorDisplay` the top-bar author; `AppDisplayName` is the short program name used as the log/diagnostic filename prefix (e.g. `MyMod-20251217-120000.md`), with Windows-illegal characters and spaces filtered out.
+  - **Empty = built-in 4-language text** (default behavior unchanged, translations still follow UI language); **non-empty = fixed override that does NOT follow the UI language** — branding set by the mod author should not change with the player's language.
+  - After changing the filename prefix, the "Clean up" dialog recognizes both the new prefix and the built-in `MDRegUI` prefix, so old logs remain cleanable; unrelated files dropped by the player are still untouched.
+  - Note: `GameName` is the **game's name** (used for game-dir checks/prompts) and is independent of the app branding.
+- **Attribution keys** hide UI elements only: `ShowSourceProject` controls the top-bar
+  "Source project" link (click opens the upstream Mo3RegUI repo), `ShowAuthor` the author
+  text, and `ShowGitHubLink` the bottom GitHub button. Each is independent. GPLv3 requires
+  the LICENSE file and `Docs/Changes-vs-Mo3RegUI.md` to ship with any distribution regardless.
+- **Custom images**: `EnableCustomImages=false` (default) uses built-in images
+  exclusively (`icon.ico` doctor icon + `soviet.png` top-bar emblem). When set to
+  `true`, `CustomAppIcon` replaces the window/taskbar icon and `CustomBannerImage`
+  replaces the top-bar emblem; either may be left unset. Paths may be relative to
+  the exe directory or absolute, in any WPF-decodable format (png/ico/jpg/bmp).
+  **An empty path is skipped silently (built-in image kept, no warning); only a
+  non-empty path that is missing or undecodable falls back with a log warning.**
+  Restart the program for changes to take effect.
 - **Validation**: unknown sections/keys, unrecognized booleans and out-of-range
   numbers (`ForegroundLockTimeoutMs <= 0`, `ClientVolumeDefault` outside 0..1,
   `RetentionRuns < 0`, invalid resolutions) produce a warning in the log and keep

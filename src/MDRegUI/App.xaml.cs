@@ -81,8 +81,10 @@ namespace MDRegUI
             // 主题
             ThemeManager.Apply(UiState.Current.Theme);
 
-            // 游戏目录校验（与上游一致：exe 必须在游戏目录内）
-            string gameDir = basePath;
+            // 游戏目录校验：默认 exe 所在目录即游戏目录；若 cfg 开启 GameDirFromParent，
+            // 则按 GameDir 相对 exe 定位游戏本体（exe 放在游戏子文件夹时的场景）。
+            // 注意 basePath 仍是 exe 目录——备份/日志/配置始终在 exe 旁，不随游戏目录移动。
+            string gameDir = AppConfig.Current.ResolveGameDir(basePath);
             string missing;
             if (!CheckGameDirectory(gameDir, out missing))
             {
@@ -282,8 +284,23 @@ namespace MDRegUI
         private static void RunSilent(MainWindow window, string basePath)
         {
             var vm = window.ViewModelForSilent;
-            // 静默模式忽略勾选记忆，全部按 cfg 默认值
-            foreach (var t in vm.Tasks) { t.IsChecked = AppConfig.Current.GetTaskDefault(t.Id); }
+            // 静默模式忽略勾选记忆，全部按 cfg 默认值；同时统计是否有任何任务被勾选。
+            bool anyChecked = false;
+            foreach (var t in vm.Tasks)
+            {
+                // 静默模式同样尊重禁用配置：被禁用的任务即使 cfg 默认勾选也不执行。
+                t.IsChecked = t.IsEnabled && AppConfig.Current.GetTaskDefault(t.Id);
+                anyChecked |= t.IsChecked;
+            }
+
+            // 零勾选修复：Run() 在 selected.Count==0 时提前返回，永远不会把 IsRunning
+            // 置 true / false，因此下面的 PropertyChanged 订阅收不到信号会导致进程永久挂起，
+            // 且不落盘日志。这里在订阅前先收尾退出，保证静默安装脚本不会卡死。
+            if (!anyChecked)
+            {
+                Current.Shutdown();
+                return;
+            }
 
             System.ComponentModel.PropertyChangedEventHandler onProp = null;
             onProp = (s, e) =>
@@ -324,7 +341,7 @@ namespace MDRegUI
             if (ex == null) { return; }
             try
             {
-                string logsDir = Path.Combine(AppDomain.CurrentDomain.SetupInformation.ApplicationBase, "Logs");
+                string logsDir = AppConfig.Current.ResolveLogDir(AppDomain.CurrentDomain.SetupInformation.ApplicationBase);
                 Directory.CreateDirectory(logsDir);
                 string name = "MDRegUI-crash-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
                 File.WriteAllText(Path.Combine(logsDir, name),

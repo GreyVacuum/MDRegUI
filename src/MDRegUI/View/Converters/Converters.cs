@@ -26,6 +26,24 @@ namespace MDRegUI.View
         }
     }
 
+    /// <summary>多个 bool 全部为 true 才返回 true（用于叠加"任务启用"与"非执行中"）。</summary>
+    public sealed class AllTrueConverter : IMultiValueConverter
+    {
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (values == null || values.Length == 0) { return true; }
+            foreach (object v in values)
+            {
+                if (!(v is bool) || !(bool)v) { return false; }
+            }
+            return true;
+        }
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        {
+            throw new NotSupportedException();
+        }
+    }
+
     /// <summary>bool → Visibility。</summary>
     public sealed class BoolToVisConverter : IValueConverter
     {

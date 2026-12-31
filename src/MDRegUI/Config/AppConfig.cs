@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using MDRegUI.Infrastructure;
 
 namespace MDRegUI.Config
@@ -30,8 +31,28 @@ namespace MDRegUI.Config
         public bool ShowAuthor = true;
         public bool ShowGitHubLink = true;
 
+        // ---- [General] 游戏目录定位：exe 放在游戏目录的子文件夹时，向上定位游戏本体 ----
+        // 开关默认关闭（行为与上游一致：exe 所在目录即游戏目录）。
+        // 开启后按 GameDir 相对 exe 解析出游戏根目录；留空默认 ".."（退一步到父目录）。
+        public bool GameDirFromParent = false;
+        public string GameDir = "..";
+
+        // ---- [General] 自定义图像（默认关闭：EnableCustomImages=false 时使用程序内置图标）----
+        // 路径可为相对 exe 目录或绝对路径；留空 / 文件不存在 / 无法加载时回退内置图并在日志警告。
+        public bool EnableCustomImages = false;
+        public string CustomAppIcon = "";      // 替换 icon.ico（窗口图标）
+        public string CustomBannerImage = "";  // 替换 soviet.png（顶栏徽标）
+
         // ---- [Tasks] 默认勾选 ----
         public Dictionary<string, bool> TaskDefaults = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        // 任务显示/禁用控制（供分发者按需要裁剪任务清单）：
+        //   EnableTaskTrimming 总开关：false 时忽略下面两个列表、恢复全部任务（默认 true=列表生效）。
+        //   EnabledTasks  白名单：非空时只显示名单内任务；空/缺失=显示全部（默认）。
+        //   DisabledTasks 黑名单：名单内任务仍显示但灰掉、不可勾选、执行时跳过。
+        // 两个列表均为逗号分隔的任务 ID；未知 ID 由主窗口记警告。
+        public bool EnableTaskTrimming = true;
+        public List<string> EnabledTasks = new List<string>();
+        public List<string> DisabledTasks = new List<string>();
 
         // ---- [TaskParams] ----
         public string MaxGameResolution = "1920x1200";
@@ -51,8 +72,27 @@ namespace MDRegUI.Config
         /// </summary>
         public Dictionary<string, string> InfectedExeKnownGoodHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        // ---- [Brand] 品牌定制（mod / 分发版用）----
+        // 留空 = 使用内置四语本地化值（Strings.T），默认行为完全不变。
+        // 非空 = 覆盖界面显示文本，且不随界面语言切换（mod 作者定义的固定品牌）。
+        public string AppTitle = "";          // 顶栏大标题 + 日志/诊断报告标题
+        public string WindowTitle = "";       // 窗口标题栏（可与 AppTitle 不同）
+        public string AppSubtitle = "";
+        public string AuthorDisplay = "";
+        public string AppDisplayName = "";
+
         // ---- [Backup] ----
         public int RetentionRuns = 0;
+        // 备份批次根目录 / 日志目录。默认收拢到 exe 目录下的 RegDatas\Backup 与 RegDatas\Logs。
+        // 可填相对路径（基于 exe 目录）或绝对路径；留空/非法时回退默认值。
+        // 统一用正斜杠：Windows 与 .NET 均支持，避免反斜杠在跨平台/配置文件中的歧义。
+        public string BackupDir = "RegDatas/Backup";
+        public string LogDir = "RegDatas/Logs";
+        // 执行任务前是否自动快照原始状态（注册表/文件），供"还原备份"撤销。默认 true（保持内置行为）。
+        // 关闭后修改类任务仍会执行，但不产生备份、事后无法用"还原备份"撤销——界面有风险提示。
+        public bool AutoBackup = true;
+        // 执行任务后是否自动把日志落盘到日志目录。默认 true（保持内置行为）。
+        public bool AutoSaveLog = true;
 
         public static void Load(string basePath)
         {
@@ -67,7 +107,22 @@ namespace MDRegUI.Config
                 return;
             }
 
-            var ini = IniDocument.Parse(IniDocument.ReadFile(path));
+            // 用编码探测重载：玩家用记事本把 cfg 存成 ANSI/GBK 时，中文 GameName /
+            // 自定义图片路径不再变成 U+FFFD 乱码。cfg 只读不写回，无副作用。
+            // 读取失败（文件被占用 / 权限不足 / 磁盘错误）不得冒泡导致启动崩溃，
+            // 记一条警告后回退全部内置默认值。
+            IniDocument ini;
+            try
+            {
+                Encoding detected;
+                ini = IniDocument.Parse(IniDocument.ReadFile(path, out detected), detected);
+            }
+            catch (Exception ex)
+            {
+                cfg.Warnings.Add("MDRegUI.cfg could not be read (" + ex.Message + "); using built-in defaults.");
+                Current = cfg;
+                return;
+            }
             var known = BuildKnownKeys();
 
             foreach (var section in ini.GetAllSections())
@@ -97,12 +152,15 @@ namespace MDRegUI.Config
             var known = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
             {
                 { "Meta", new List<string> { "ConfigVersion" } },
+                { "Brand", new List<string> { "AppTitle", "WindowTitle", "AppSubtitle", "AuthorDisplay", "AppDisplayName" } },
                 {
                     "General", new List<string>
                     {
                         "Language", "GameName", "LauncherExeName", "GameExeName", "SecondaryGameExeName",
                         "GameConfigIniName", "RequireBlowfishRegistration", "CheckNonAsciiUsername",
                         "FirewallRulePrefix", "ShowSourceProject", "ShowAuthor", "ShowGitHubLink",
+                        "GameDirFromParent", "GameDir",
+                        "EnableCustomImages", "CustomAppIcon", "CustomBannerImage",
                     }
                 },
                 {
@@ -112,8 +170,10 @@ namespace MDRegUI.Config
                         "InfectedExeCheck", "DisinfectParite",
                         "SpeakerNum", "NetworkInterface", "DirectXRuntime",
                         "Ra2Reg", "CompatibilitySetting", "ForegroundLockTimeout", "DDrawDLL", "ProcessMitigation",
-                        "FirewallSetting", "XboxGameBar",
+                        "FirewallSetting", "DefenderExclusion", "XboxGameBar",
                         "UserName", "Resolution", "Renderer", "ClientVolume", "RemoveObsoleteFiles", "RemoveZoneIdentifier",
+                        // 裁剪控制键（非任务开关）
+                        "EnableTaskTrimming", "EnabledTasks", "DisabledTasks",
                     }
                 },
                 {
@@ -125,14 +185,14 @@ namespace MDRegUI.Config
                         "InfectedExeKnownGoodHashes",
                     }
                 },
-                { "Backup", new List<string> { "RetentionRuns" } },
+                { "Backup", new List<string> { "RetentionRuns", "BackupDir", "LogDir", "AutoBackup", "AutoSaveLog" } },
             };
             return known;
         }
 
         private void Apply(string section, string key, string value)
         {
-            string v = value.Trim();
+            string v = StripInlineComment(value);
             try
             {
                 switch (section.ToLowerInvariant())
@@ -140,6 +200,18 @@ namespace MDRegUI.Config
                     case "meta":
                         // ConfigVersion=1 校验；其他版本号仅提示
                         if (v != "1") { Warnings.Add("ConfigVersion is not 1; the config may not be fully understood."); }
+                        break;
+                    case "brand":
+                        // 品牌覆盖：空值 = 使用内置四语值（在 ViewModel 处理）。
+                        // v 已剥行尾注释（空白+;/#）；品牌文本本身（中文/破折号等）原样保留。
+                        switch (key.ToLowerInvariant())
+                        {
+                            case "apptitle": AppTitle = v; break;
+                            case "windowtitle": WindowTitle = v; break;
+                            case "appsubtitle": AppSubtitle = v; break;
+                            case "authordisplay": AuthorDisplay = v; break;
+                            case "appdisplayname": AppDisplayName = v; break;
+                        }
                         break;
                     case "general":
                         switch (key.ToLowerInvariant())
@@ -156,10 +228,34 @@ namespace MDRegUI.Config
                             case "showsourceproject": ShowSourceProject = ParseBoolWarn(v, ShowSourceProject, key, section); break;
                             case "showauthor": ShowAuthor = ParseBoolWarn(v, ShowAuthor, key, section); break;
                             case "showgithublink": ShowGitHubLink = ParseBoolWarn(v, ShowGitHubLink, key, section); break;
+                            case "gamedirfromparent": GameDirFromParent = ParseBoolWarn(v, GameDirFromParent, key, section); break;
+                            // 路径值用 StripPathComment：保留 '#'，仅剥离「空白+分号」行尾注释。
+                            case "gamedir": GameDir = StripPathComment(value); break;
+                            case "enablecustomimages": EnableCustomImages = ParseBoolWarn(v, EnableCustomImages, key, section); break;
+                            // 路径值专用剥离：只认「空白+分号」为行尾注释。
+                            // 不能用 StripInlineComment（它会把合法路径中的 '#' 当注释），
+                            // 也不能原样 Trim（会把行尾注释算进路径导致文件找不到）。
+                            case "customappicon": CustomAppIcon = StripPathComment(value); break;
+                            case "custombannerimage": CustomBannerImage = StripPathComment(value); break;
                         }
                         break;
                     case "tasks":
-                        TaskDefaults[key] = ParseBoolWarn(v, true, key, section);
+                        if (key.Equals("EnableTaskTrimming", StringComparison.OrdinalIgnoreCase))
+                        {
+                            EnableTaskTrimming = ParseBoolWarn(v, EnableTaskTrimming, key, section);
+                        }
+                        else if (key.Equals("EnabledTasks", StringComparison.OrdinalIgnoreCase))
+                        {
+                            EnabledTasks = ParseIdList(value);
+                        }
+                        else if (key.Equals("DisabledTasks", StringComparison.OrdinalIgnoreCase))
+                        {
+                            DisabledTasks = ParseIdList(value);
+                        }
+                        else
+                        {
+                            TaskDefaults[key] = ParseBoolWarn(v, true, key, section);
+                        }
                         break;
                     case "taskparams":
                         switch (key.ToLowerInvariant())
@@ -188,7 +284,14 @@ namespace MDRegUI.Config
                             case "ra2installpathexe": Ra2InstallPathExe = v; break;
                             case "yrinstallpathexe": YrInstallPathExe = v; break;
                             case "vulnerableavexes":
-                                VulnerableAvExes = v.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
+                                // 列表用逗号分隔（';' 是 INI 注释符，不再兼作分隔符，从根源上消除歧义）：
+                                //   VulnerableAvExes=cncnet5.dll,ares.dll ; 我的注释
+                                // 先对整行剥离行尾注释，再按逗号拆分。为兼容旧版用分号分隔的 cfg，
+                                // 仅当整行不含逗号时才回退按分号拆分。StripInlineComment 只在
+                                // ";/# 前有空白"时剥离，故 "ares#1.dll" 这类文件名不受影响。
+                                string avList = StripInlineComment(value);
+                                char avSep = avList.Contains(",") ? ',' : ';';
+                                VulnerableAvExes = avList.Split(new char[] { avSep }, StringSplitOptions.RemoveEmptyEntries)
                                     .Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
                                 break;
                             case "infectedexeknowngoodhashes":
@@ -203,6 +306,11 @@ namespace MDRegUI.Config
                             if (int.TryParse(v, out retention) && retention >= 0) { RetentionRuns = retention; }
                             else { Warnings.Add(string.Format("Invalid RetentionRuns '{0}' (must be >= 0); default kept.", v)); }
                         }
+                        // 路径值用 StripPathComment：只认「空白+分号」行尾注释，保留路径中的 '#'。
+                        else if (key.Equals("BackupDir", StringComparison.OrdinalIgnoreCase)) BackupDir = StripPathComment(value);
+                        else if (key.Equals("LogDir", StringComparison.OrdinalIgnoreCase)) LogDir = StripPathComment(value);
+                        else if (key.Equals("AutoBackup", StringComparison.OrdinalIgnoreCase)) AutoBackup = ParseBoolWarn(v, AutoBackup, key, section);
+                        else if (key.Equals("AutoSaveLog", StringComparison.OrdinalIgnoreCase)) AutoSaveLog = ParseBoolWarn(v, AutoSaveLog, key, section);
                         break;
                 }
             }
@@ -239,6 +347,68 @@ namespace MDRegUI.Config
             }
         }
 
+        /// <summary>
+        /// 剥离行尾内联注释，例如 "false   ; 说明" → "false"。
+        /// 仅当 ; 或 # 前面是空白字符时才视为注释起始，避免误伤
+        /// VulnerableAvExes=cncnet5.dll;ares.dll 这类无空白的分号分隔列表值。
+        /// 行首注释由 IniDocument.Parse 负责，这里只处理「值后」注释。
+        /// </summary>
+        private static string StripInlineComment(string value)
+        {
+            if (value == null) { return ""; }
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if ((c == ';' || c == '#') && i > 0 && char.IsWhiteSpace(value[i - 1]))
+                {
+                    return value.Substring(0, i).Trim();
+                }
+            }
+            return value.Trim();
+        }
+
+        /// <summary>
+        /// 路径值专用：仅把「空白 + 分号 ;」视为行尾注释并剥离。
+        /// Windows 路径中分号非法（可作可靠分隔），但 '#' 合法（目录名可含 #），
+        /// 故不能复用 StripInlineComment（后者会误伤 '#'）。
+        /// </summary>
+        private static string StripPathComment(string value)
+        {
+            if (value == null) { return ""; }
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (value[i] == ';' && i > 0 && char.IsWhiteSpace(value[i - 1]))
+                {
+                    return value.Substring(0, i).Trim();
+                }
+            }
+            return value.Trim();
+        }
+
+        /// <summary>解析逗号分隔的任务 ID 列表：先剥行尾注释，再按逗号拆分、去空白、过滤空项。</summary>
+        private static List<string> ParseIdList(string value)
+        {
+            string body = StripInlineComment(value);
+            return body.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim()).Where(s => s.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>任务是否应显示：白名单为空=全部显示；否则仅显示名单内任务。</summary>
+        public bool IsTaskVisible(string taskId)
+        {
+            // 总开关关闭 = 裁剪功能整体停用，恢复全部任务。
+            if (!EnableTaskTrimming) { return true; }
+            return EnabledTasks.Count == 0 || EnabledTasks.Contains(taskId, StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>任务是否被禁用：在黑名单内即为禁用（显示但灰掉、不可勾选、执行跳过）。</summary>
+        public bool IsTaskDisabled(string taskId)
+        {
+            if (!EnableTaskTrimming) { return false; }
+            return DisabledTasks.Contains(taskId, StringComparer.OrdinalIgnoreCase);
+        }
+
+        // 带告警版本：不静默忽略无法识别的布尔值，与未知键的告警策略一致
         private bool ParseBoolWarn(string v, bool fallback, string key, string section)
         {
             bool b;
@@ -250,11 +420,112 @@ namespace MDRegUI.Config
             return fallback;
         }
 
+        // 解析失败时抛出 FormatException，由 Apply 的 catch 统一记录警告并保留默认值，
+        // 与 MaxGameResolution 等项的「非法值告警」承诺一致，不再静默忽略非法配置。
+        private static bool ParseBool(string v, bool fallback)
+        {
+            bool b;
+            if (bool.TryParse(v, out b)) { return b; }
+            if (v == "1") { return true; }
+            if (v == "0") { return false; }
+            throw new FormatException("Invalid boolean value.");
+        }
+
+        private static int ParseInt(string v, int fallback)
+        {
+            int i;
+            if (int.TryParse(v, out i)) { return i; }
+            throw new FormatException("Invalid integer value.");
+        }
+
+        private static double ParseDouble(string v, double fallback)
+        {
+            double d;
+            if (double.TryParse(v, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out d)) { return d; }
+            throw new FormatException("Invalid double value.");
+        }
+
+        // 默认关闭的任务：排除整个游戏目录会让实时防护不再扫描其中文件，
+        // 感染型病毒（Sality / Jadtre 等）会寄生 exe，故默认不替玩家勾选。
+        // 仅当 cfg 未显式配置该项时生效；玩家在 [Tasks] 显式写 true 仍可开启。
+        private static readonly HashSet<string> DefaultOffTasks = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "DefenderExclusion",
+        };
+
         public bool GetTaskDefault(string taskId)
         {
             bool value;
             if (TaskDefaults.TryGetValue(taskId, out value)) { return value; }
-            return true; // 与上游行为一致：默认全开
+            if (DefaultOffTasks.Contains(taskId)) { return false; }
+            return true; // 与上游行为一致：其余任务默认全开
+        }
+
+        /// <summary>
+        /// 解析备份批次根目录：配置为空/非法时回退 basePath\Backup。
+        /// 相对路径基于 exe 目录(basePath)，绝对路径原样使用。
+        /// </summary>
+        public string ResolveBackupRoot(string basePath)
+        {
+            return ResolveDir(basePath, BackupDir, "RegDatas/Backup");
+        }
+
+        /// <summary>解析日志目录：配置为空/非法时回退 basePath/RegDatas/Logs。</summary>
+        public string ResolveLogDir(string basePath)
+        {
+            return ResolveDir(basePath, LogDir, "RegDatas/Logs");
+        }
+
+        /// <summary>
+        /// 日志/诊断文件名前缀（单一事实源）：取品牌短名 AppDisplayName，
+        /// 清洗掉 Windows 文件名非法字符与空格；空/全非法时回退 "MDRegUI"。
+        /// 文件名生成（MainWindowViewModel）与清理识别（CleanupService）必须共用此方法，
+        /// 避免两处重复实现将来分叉导致"新日志无法清理"。
+        /// </summary>
+        public string GetFilePrefix()
+        {
+            string raw = AppDisplayName;
+            if (string.IsNullOrWhiteSpace(raw)) { return "MDRegUI"; }
+            string safe = new string(raw.Where(c => !Path.GetInvalidFileNameChars().Contains(c) && c != ' ').ToArray()).Trim();
+            return safe.Length == 0 ? "MDRegUI" : safe;
+        }
+
+        /// <summary>
+        /// 解析游戏根目录：开关关闭时就是 exe 所在目录(basePath)；
+        /// 开启时按 GameDir 相对 exe 解析（".."退一步、"../.."退两步，也接受反斜杠或绝对路径）；
+        /// 配置为空/非法时回退到 basePath 的父目录（退一步）。
+        /// </summary>
+        public string ResolveGameDir(string basePath)
+        {
+            if (!GameDirFromParent) { return basePath; }
+            try
+            {
+                string p = string.IsNullOrWhiteSpace(GameDir) ? ".." : GameDir.Trim();
+                // 兼容玩家写反斜杠 "..\\.."：统一成正斜杠再交给 Path 处理。
+                p = p.Replace('\\', '/');
+                if (Path.IsPathRooted(p)) { return Path.GetFullPath(p); }
+                return Path.GetFullPath(Path.Combine(basePath, p));
+            }
+            catch (Exception)
+            {
+                return Directory.GetParent(basePath) != null ? Directory.GetParent(basePath).FullName : basePath;
+            }
+        }
+
+        private static string ResolveDir(string basePath, string configured, string fallbackName)
+        {
+            if (string.IsNullOrWhiteSpace(configured)) { return Path.Combine(basePath, fallbackName); }
+            try
+            {
+                string p = configured.Trim();
+                // 拒绝含非法路径字符的配置，避免后续目录操作抛异常。
+                if (p.IndexOfAny(Path.GetInvalidPathChars()) >= 0) { return Path.Combine(basePath, fallbackName); }
+                return Path.IsPathRooted(p) ? Path.GetFullPath(p) : Path.GetFullPath(Path.Combine(basePath, p));
+            }
+            catch (Exception)
+            {
+                return Path.Combine(basePath, fallbackName);
+            }
         }
     }
 }

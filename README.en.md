@@ -16,26 +16,31 @@ MDRegUI is a one-click tool for RA2/YR mod packs and players: it writes game reg
 
 | Capability | Description |
 |---|---|
-| ✅ **Selectable tasks** | 22 tasks can be freely checked in the UI; defaults come from `MDRegUI.cfg [Tasks]` |
-| ✅ **Auto backup + selectable restore** | Modifying tasks snapshot the original state before changes; the restore dialog groups by batch, allows per-item selection, defaults to changed items only, and restore itself is undoable |
+| ✅ **Selectable tasks** | 23 tasks can be freely checked in the UI; defaults come from `MDRegUI.cfg [Tasks]` |
+| ✅ **Auto backup + selectable restore** | Modifying tasks snapshot the original state before changes; the restore dialog groups by batch, allows per-item selection, defaults to changed items only, and restore itself is undoable. It **pre-checks backup-copy integrity**: file items whose `.bak` is missing are flagged and disabled up front, so you never learn about a failed restore only after clicking it. The bottom "auto-backup before changes" checkbox toggles this (on by default, cfg `AutoBackup`); turning it off makes changes non-undoable |
 | ✅ **No source changes to adapt** | Mod authors edit only `MDRegUI.cfg` (exe names, client INI name, task defaults, behavior params) — no code changes |
 | ✅ **Config validation** | Unrecognized cfg keys are reported as warnings in the log — never silently ignored |
-| ✅ **Trilingual UI** | 简体中文 / 繁體中文 / English; UI language = log language |
+| ✅ **Multilingual UI** | 简体中文 / 繁體中文 / English / Русский (Russian); UI language = log language |
+| ✅ **Task hover descriptions** | Hover any task to see "what it does · what it touches · restorable or not" — structured in all four languages |
 | ✅ **Day/night theme** | 🌙/☀️ one-click toggle, remembered |
 | ✅ **Silent mode** | `/silent` command-line switch for pack installer scripts (cfg defaults + auto backup + auto log) |
-| ✅ **Auto-save log** | Every run's log is saved to `Logs\` |
+| ✅ **Auto-save log** | Every run's log is saved to `RegDatas\Logs\` |
+| ✅ **Custom images** | Enable `EnableCustomImages` in `MDRegUI.cfg` to replace the app icon and top-bar emblem (off by default — built-in images used) |
+| ✅ **Defender exclusions** | One-click add of the game folder to Windows Defender exclusions to stop gamemd.exe / dlls being falsely flagged (restorable; uses official cmdlets, compatible with Tamper Protection) |
+| ✅ **Diagnostic report export** | The "Export diagnostics" button re-runs all read-only diagnostics and writes a shareable text report — no system changes, ideal for support requests |
 
 ## Usage
 
 1. Place `MDRegUI.exe` (with `MDRegUI.cfg`) in the **game directory** (next to `gamemd.exe`).
 2. Run it, check the tasks you need, and click **▶ Start**.
-3. Modifying tasks automatically back up to `Backup\` beforehand; click **↺ Restore** to restore per batch and item.
+3. Modifying tasks automatically back up to `RegDatas\Backup\` beforehand; click **↺ Restore** to restore per batch and item.
 4. For installer scripts: `MDRegUI.exe /silent`.
 
 ## Build
 
 - Open `MDRegUI.sln` in Visual Studio 2019/2022, target **.NET Framework 4.0 / AnyCPU**.
-- **Zero NuGet dependencies** (localization tables and INI parser are embedded), so it builds right after cloning.
+- **Zero NuGet dependencies** (localization tables and INI parser are embedded).
+- Note: recent VS2022 installs no longer ship the .NET Framework 4.0 targeting pack. If you get `MSB3644`, first install the **.NET Framework 4.0 Targeting Pack** (or the `Microsoft.NETFramework.ReferenceAssemblies.net40` NuGet package); the project then builds normally.
 
 ## Configuration
 

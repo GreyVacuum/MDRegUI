@@ -44,6 +44,8 @@
     <!-- 深色主题：线性图标用白色版，保证在深色按钮/面板上可见 -->
     <BitmapImage x:Key="ImgGitHub" UriSource="pack://application:,,,/MDRegUI;component/Icons/github-mark-white.png"/>
     <BitmapImage x:Key="ImgLog" UriSource="pack://application:,,,/MDRegUI;component/Icons/log-white.png"/>
+    <!-- 深色主题下显示太阳：点击切换到浅色 -->
+    <BitmapImage x:Key="ImgThemeIcon" UriSource="pack://application:,,,/MDRegUI;component/Icons/sun.png"/>
 
     <Style x:Key="ThemedButton" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource BrBtnBg}"/>

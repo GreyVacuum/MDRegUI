@@ -53,20 +53,58 @@ namespace MDRegUI.ViewModel
 
             foreach (var def in TaskCatalog.All)
             {
-                bool check = UiState.Current.HasTaskChecks
+                // 白名单：不在名单内的任务根本不进入清单（隐藏，玩家看不到也执行不到）。
+                if (!AppConfig.Current.IsTaskVisible(def.Id)) { continue; }
+
+                bool enabled = !AppConfig.Current.IsTaskDisabled(def.Id);
+                bool check = enabled && (UiState.Current.HasTaskChecks
                     ? (UiState.Current.TaskChecks.ContainsKey(def.Id) ? UiState.Current.TaskChecks[def.Id] : AppConfig.Current.GetTaskDefault(def.Id))
-                    : AppConfig.Current.GetTaskDefault(def.Id);
-                var item = new TaskCheckItem { Definition = def, IsChecked = check };
+                    : AppConfig.Current.GetTaskDefault(def.Id));
+                var item = new TaskCheckItem { Definition = def, IsChecked = check, IsEnabled = enabled };
                 this.Tasks.Add(item);
                 this.FindGroup(def.Group).Items.Add(item);
                 // 单个任务勾选变化 → 联动本组三态 + 全局三态
                 item.PropertyChanged += this.TaskItem_PropertyChanged;
             }
 
+            // 隐藏空组：白名单裁剪后若某组没有任何可见任务，就把整组从界面移除。
+            for (int i = this.TaskGroups.Count - 1; i >= 0; i--)
+            {
+                if (this.TaskGroups[i].Items.Count == 0) { this.TaskGroups.RemoveAt(i); }
+            }
+
+            // 未知任务 ID 告警：EnabledTasks / DisabledTasks 里写了清单中不存在的 ID 时提示，
+            // 帮助分发者发现拼写错误（仅在 ReportConfigWarnings 之前的构造期收集到 Warnings）。
+            // 总开关关闭时列表不生效，也就不告警。
+            foreach (string id in (AppConfig.Current.EnableTaskTrimming
+                        ? AppConfig.Current.EnabledTasks.Concat(AppConfig.Current.DisabledTasks)
+                        : Enumerable.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!TaskCatalog.All.Any(d => string.Equals(d.Id, id, StringComparison.OrdinalIgnoreCase)))
+                {
+                    AppConfig.Current.Warnings.Add("Unknown task id '" + id + "' in [Tasks] EnabledTasks/DisabledTasks; ignored.");
+                }
+            }
+
             this.RunCommand = new RelayCommand(this.Run, () => !this.IsRunning);
             this.SaveLogCommand = new RelayCommand(this.SaveLog, () => !this.IsRunning && this.Messages.Count > 0);
+            this.ExportDiagCommand = new RelayCommand(this.ExportDiagnosticReport, () => !this.IsRunning);
             this.GitHubCommand = new RelayCommand(this.OpenGitHub);
+            this.SourceProjectCommand = new RelayCommand(this.OpenSourceProject);
             this.ThemeCommand = new RelayCommand(this.ToggleTheme);
+        }
+
+        // 执行前自动备份开关：玩家手动选择(UiState)优先，否则用 cfg 默认值。
+        // 关闭时 BackupStore 走 enabled=false，快照全部 no-op（任务仍执行，但事后不可还原）。
+        public bool AutoBackupEnabled
+        {
+            get { return UiState.Current.AutoBackup.HasValue ? UiState.Current.AutoBackup.Value : AppConfig.Current.AutoBackup; }
+            set
+            {
+                UiState.Current.AutoBackup = value;
+                UiState.Current.Save();
+                this.OnPropertyChanged("AutoBackupEnabled");
+            }
         }
 
         // ---- 绑定属性 ----
@@ -82,15 +120,41 @@ namespace MDRegUI.ViewModel
             get { return this.IsRunning ? Strings.F("BtnRunRunning", this.mainTaskManager == null ? 0 : this.mainTaskManager.WaitCount) : Strings.T("BtnRun"); }
         }
 
-        public string AppName { get { return Strings.T("AppDisplayName"); } }
-        public string AppTitle { get { return Strings.T("AppNameFull"); } }
-        public string AppSubtitle { get { return Strings.T("AppSubtitle"); } }
-        public string AuthorDisplay { get { return Strings.T("AuthorDisplay"); } }
+        // 品牌显示：cfg [Brand] 显式配置了非空值就用它（mod 定制，不随语言切换）；
+        // 否则回退内置四语本地化，保持默认行为不变。
+        private static string BrandText(string configured, string localizationKey)
+        {
+            return string.IsNullOrWhiteSpace(configured) ? Strings.T(localizationKey) : configured.Trim();
+        }
+        public string AppName { get { return BrandText(AppConfig.Current.AppDisplayName, "AppDisplayName"); } }
+        public string AppTitle { get { return BrandText(AppConfig.Current.AppTitle, "AppNameFull"); } }
+        // 留空 = 同 AppTitle（文档承诺）：这样 AppTitle 设了品牌而 WindowTitle 留空时，
+        // 任务栏标题跟随顶栏品牌名，而不是回退到内置名。
+        public string WindowTitle { get { return string.IsNullOrWhiteSpace(AppConfig.Current.WindowTitle) ? this.AppTitle : AppConfig.Current.WindowTitle.Trim(); } }
+        public string AppSubtitle { get { return BrandText(AppConfig.Current.AppSubtitle, "AppSubtitle"); } }
+        public string AuthorDisplay { get { return BrandText(AppConfig.Current.AuthorDisplay, "AuthorDisplay"); } }
+
+        // 日志/诊断文件名前缀：与 CleanupService 共用 AppConfig.GetFilePrefix() 单一事实源，
+        // 避免"生成用一套前缀、清理识别用另一套"的契约分叉。
+        public string FilePrefix { get { return AppConfig.Current.GetFilePrefix(); } }
         public string WindowHeader { get { return this.IsRunning ? Strings.F("BtnRunRunning", this.mainTaskManager == null ? 0 : this.mainTaskManager.WaitCount) : ""; } }
 
         public bool ShowSourceProject { get { return AppConfig.Current.ShowSourceProject; } }
         public bool ShowAuthor { get { return AppConfig.Current.ShowAuthor; } }
         public bool ShowGitHubLink { get { return AppConfig.Current.ShowGitHubLink; } }
+
+        /// <summary>执行后自动保存日志开关：玩家手动选择(UiState)优先，否则用 cfg 默认值。
+        /// 注意：不能命名为 AutoSaveLog——本类已有同名方法 AutoSaveLog() 负责实际落盘，会 CS0102 冲突。</summary>
+        public bool AutoSaveLogEnabled
+        {
+            get { return UiState.Current.AutoSaveLog.HasValue ? UiState.Current.AutoSaveLog.Value : AppConfig.Current.AutoSaveLog; }
+            set
+            {
+                UiState.Current.AutoSaveLog = value;
+                UiState.Current.Save();
+                this.OnPropertyChanged("AutoSaveLogEnabled");
+            }
+        }
 
         private string backupSummary;
         public string BackupSummary
@@ -101,15 +165,19 @@ namespace MDRegUI.ViewModel
         public bool HasBackupSummary { get { return !string.IsNullOrEmpty(this.backupSummary); } }
 
         public string RepoUri { get { return "https://github.com/GreyVacuum/MDRegUI"; } }
+        public string SourceProjectUri { get { return "https://github.com/SadPencil/Mo3RegUI"; } }
 
         public ICommand RunCommand { get; private set; }
         public ICommand SaveLogCommand { get; private set; }
+        public ICommand ExportDiagCommand { get; private set; }
         public ICommand GitHubCommand { get; private set; }
+        public ICommand SourceProjectCommand { get; private set; }
         public ICommand ThemeCommand { get; private set; }
 
         public void RefreshLanguage()
         {
             OnPropertyChanged("AppTitle");
+            OnPropertyChanged("WindowTitle");
             OnPropertyChanged("AppSubtitle");
             OnPropertyChanged("AuthorDisplay");
             OnPropertyChanged("RunButtonText");
@@ -123,18 +191,24 @@ namespace MDRegUI.ViewModel
         public void ReportConfigWarnings()
         {
             if (AppConfig.Current.Warnings.Count == 0) { return; }
-            // 每条警告都用 ConfigWarnHeader 作为分组名，BuildLogMarkdown 会自动输出一次分组标题；
-            // 不再额外插入一条空正文的同名标题（否则 UI 日志重复显示 N+1 次分组名）。
+            // 日志列表只绑定 Text，Category 不显示。把统计标题并入首条可见文本，
+            // 否则标题永远不会出现、且会多出一条空白日志行，玩家看不懂这些警告从何而来。
+            string header = Strings.F("ConfigWarnHeader", AppConfig.Current.Warnings.Count);
+            this.AddMessage(header, MessageLevel.Warning, header, "ConfigWarnHeader");
             foreach (string w in AppConfig.Current.Warnings)
             {
-                this.AddMessage(Strings.F("ConfigWarnHeader", AppConfig.Current.Warnings.Count), MessageLevel.Warning,
-                    Strings.F("CfgWarnItem", w));
+                this.AddMessage(header, MessageLevel.Warning, Strings.F("CfgWarnItem", w), "ConfigWarnHeader");
             }
         }
 
         private void AddMessage(string category, MessageLevel level, string text)
         {
-            this.Messages.Add(new MessageItemViewModel(category, level, text));
+            this.AddMessage(category, level, text, null);
+        }
+
+        private void AddMessage(string category, MessageLevel level, string text, string categoryKey)
+        {
+            this.Messages.Add(new MessageItemViewModel(category, level, text, categoryKey));
             CommandManager.InvalidateRequerySuggested();
         }
 
@@ -142,12 +216,13 @@ namespace MDRegUI.ViewModel
         /// <summary>勾选的任务里将修改电脑的项目（确认弹窗数据源）。</summary>
         public List<TaskCheckItem> GetModifyingChecked()
         {
-            return this.Tasks.Where(t => t.IsChecked && t.Modifies).ToList();
+            return this.Tasks.Where(t => t.IsEnabled && t.IsChecked && t.Modifies).ToList();
         }
 
         public int GetCheckedCount()
         {
-            return this.Tasks.Count(t => t.IsChecked);
+            // 被禁用的任务强制未勾选，这里再过滤一层作为保险。
+            return this.Tasks.Count(t => t.IsEnabled && t.IsChecked);
         }
 
         private TaskGroupViewModel FindGroup(TaskGroup group)
@@ -175,14 +250,18 @@ namespace MDRegUI.ViewModel
             {
                 int n = this.GetCheckedCount();
                 if (n == 0) { return false; }
-                if (n == this.Tasks.Count) { return true; }
+                // 全选/灰态按启用项计算：禁用项不参与，避免"禁用项存在导致永远无法全选"。
+                int total = this.Tasks.Count(t => t.IsEnabled);
+                if (n == total) { return true; }
                 return null;
             }
             set
             {
-                if (value == null) { return; } // 三态灰态时不改动
-                bool check = value.Value;
-                foreach (var t in this.Tasks) { t.IsChecked = check; }
+                // 三态框点击已全选(true)时，WPF 会把 IsChecked 置为 null 再回写 setter。
+                // 若此时直接 return，UI 停在灰态而源数据未变，下一次 PropertyChanged 又弹回 true，
+                // 表现为"点一次无反应/状态回弹"。把 null 明确视为"全不选"，UI 与数据始终一致。
+                bool check = value ?? false;
+                foreach (var t in this.Tasks) { if (t.IsEnabled) { t.IsChecked = check; } }
                 foreach (var g in this.TaskGroups) { g.RefreshAllChecked(); }
                 this.OnPropertyChanged("IsAllChecked");
             }
@@ -193,7 +272,8 @@ namespace MDRegUI.ViewModel
             // 防重入：Command 与 Click 若被同时触发，或静默/手动路径叠加，
             // 绝不允许第二次启动覆盖正在运行的批次（会导致备份清单错乱、任务重复执行）。
             if (this.IsRunning) { return; }
-            var selected = this.Tasks.Where(t => t.IsChecked)
+            // 双保险：即便某禁用项被程序化置为勾选，也绝不在执行阶段运行它。
+            var selected = this.Tasks.Where(t => t.IsEnabled && t.IsChecked)
                 .Select(t => new TaskInstance { Task = t.Definition.Create() })
                 .ToList();
             if (selected.Count == 0) { return; }
@@ -203,9 +283,13 @@ namespace MDRegUI.ViewModel
             this.currentBackup = null;
             this.mainTaskManager = null;
 
+            // 初始化阶段（建备份批次、建任务管理器、启动 worker）任何异常都必须复位 IsRunning，
+            // 否则界面永久锁死在"执行中"（按钮全灰、无法再操作），静默模式更会永久挂起。
+            // 复位会触发 IsRunning true→false，静默模式的 onProp 因此正常收尾退出。
             try
             {
-                this.currentBackup = BackupStore.StartNew(this.basePath);
+                // 玩家关闭自动备份时 BackupStore 走 enabled=false：快照 no-op，任务仍执行但事后不可还原。
+                this.currentBackup = BackupStore.StartNew(this.basePath, this.AutoBackupEnabled);
 
                 var ctx = new TaskContext { GameDir = this.gameDir, Backup = this.currentBackup };
 
@@ -213,8 +297,10 @@ namespace MDRegUI.ViewModel
                 this.mainTaskManager.ReportMessage += (object s, TaskMessageEventArgs e) =>
                 {
                     var task = s as ITask;
-                    string category = task == null ? "" : Strings.T(task.DescriptionKey);
-                    this.AddMessage(category, e.Level, e.Text);
+                    string categoryKey = task == null ? null : task.DescriptionKey;
+                    string category = categoryKey == null ? "" : Strings.T(categoryKey);
+                    // 传 key：切换语言后导出的日志，分类标题随当前语言重译。
+                    this.AddMessage(category, e.Level, e.Text, categoryKey);
                 };
                 this.mainTaskManager.TaskCompleted += (object s, TaskCompletedEventArgs e) =>
                 {
@@ -235,9 +321,13 @@ namespace MDRegUI.ViewModel
                 {
                     try { this.currentBackup.SaveManifest(); } catch (Exception) { }
                 }
-                this.AddMessage(Strings.T("AppDisplayName"), MessageLevel.Critical,
-                    Strings.F("TaskManager_ExecutionFailed", ex.Message));
+                // 以一条 Critical 日志告知玩家，并复位运行状态，界面恢复可操作。
+                // Category 用无占位符的 FailedTitle；Text 用原始异常信息。
+                this.AddMessage(Strings.T("TaskManager_FailedTitle"), MessageLevel.Critical,
+                    Strings.F("TaskManager_ExecutionFailed", ex.Message), "TaskManager_FailedTitle");
                 this.IsRunning = false;
+                OnPropertyChanged("RunButtonText");
+                OnPropertyChanged("WindowHeader");
             }
         }
 
@@ -248,7 +338,7 @@ namespace MDRegUI.ViewModel
             if (!this.IsRunning) { return; }
             this.IsRunning = false;
 
-            // 备份清单落盘 + 保留策略（失败不阻断勾选记忆与日志落盘）
+            // 备份清单落盘 + 保留策略。单项失败（磁盘满/权限）不应吞掉后面的完成摘要与日志落盘。
             if (this.currentBackup != null)
             {
                 try
@@ -256,15 +346,25 @@ namespace MDRegUI.ViewModel
                     this.currentBackup.SaveManifest();
                     this.lastBackupCount = this.currentBackup.Count;
                     this.lastBackupBatchName = this.currentBackup.BatchName;
-                    RestoreService.ApplyRetention(this.basePath, AppConfig.Current.RetentionRuns);
-                    this.BackupSummary = this.lastBackupCount > 0
-                        ? Strings.F("BackupSummary", this.lastBackupCount, this.lastBackupBatchName)
-                        : "";
                 }
                 catch (Exception ex)
                 {
-                    this.AddMessage(Strings.T("AppDisplayName"), MessageLevel.Warning, ex.Message);
+                    this.AddMessage(Strings.T("LogHeader"), MessageLevel.Warning,
+                        "Backup manifest save failed: " + ex.Message, "LogHeader");
                 }
+                try { RestoreService.ApplyRetention(this.basePath, AppConfig.Current.RetentionRuns); }
+                catch (Exception) { } // 保留策略清理失败不影响主流程
+                this.BackupSummary = this.lastBackupCount > 0
+                    ? Strings.F("BackupSummary", this.lastBackupCount, this.lastBackupBatchName)
+                    : "";
+            }
+
+            // 关闭自动备份且有修改类任务时，留一条醒目提示：本次改动不可撤销。
+            // 玩家事后常会疑惑"为什么还原列表里没有这次的修改"，这条日志解释原因。
+            if (!this.AutoBackupEnabled && this.Tasks.Any(t => t.IsEnabled && t.IsChecked && t.Modifies))
+            {
+                this.AddMessage(Strings.T("LogHeader"), MessageLevel.Warning,
+                    Strings.T("AutoBackupOffWarn"), "LogHeader");
             }
 
             // 记忆勾选状态
@@ -272,44 +372,113 @@ namespace MDRegUI.ViewModel
             foreach (var t in this.Tasks) { UiState.Current.TaskChecks[t.Id] = t.IsChecked; }
             UiState.Current.Save();
 
-            // 日志自动落盘（P3）
-            this.AutoSaveLog();
-
+            // 完成摘要先入列，再自动落盘，保证日志包含"全部任务已完成"统计行
             this.AddMessage(Strings.T("CompleteTitle"), MessageLevel.Info,
-                Strings.F("CompleteMsg", this.GetCheckedCount()));
+                Strings.F("CompleteMsg", this.GetCheckedCount()), "CompleteTitle");
+
+            // 日志自动落盘（P3）：在摘要写入之后，落盘的日志才完整
+            this.AutoSaveLog();
         }
 
         // ---- 日志导出 ----
         public void SaveLog()
         {
             var dialog = new Microsoft.Win32.SaveFileDialog();
-            dialog.FileName = "MDRegUI-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
+            dialog.FileName = this.FilePrefix + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
             dialog.Filter = "Markdown (*.md)|*.md";
             if (dialog.ShowDialog() == true)
             {
                 try
                 {
                     File.WriteAllText(dialog.FileName, this.BuildLogMarkdown(), new UTF8Encoding(false));
-                    this.AddMessage(Strings.T("LogSavedTitle"), MessageLevel.Info, dialog.FileName);
+                    this.AddMessage(Strings.T("LogSavedTitle"), MessageLevel.Info, dialog.FileName, "LogSavedTitle");
                 }
                 catch (Exception ex)
                 {
-                    this.AddMessage(Strings.T("LogSavedTitle"), MessageLevel.Error, ex.Message);
+                    this.AddMessage(Strings.T("LogSavedTitle"), MessageLevel.Error, ex.Message, "LogSavedTitle");
+                }
+            }
+        }
+
+        /// <summary>
+        /// 导出诊断报告：同步重跑所有"纯只读"诊断任务（不含会改注册表的 PathCheck），
+        /// 收集其消息生成一份可分享的文本报告。不执行任何修改，玩家可放心用于求助。
+        /// </summary>
+        public void ExportDiagnosticReport()
+        {
+            if (this.IsRunning) { return; }
+            var collected = new List<MessageItemViewModel>();
+            var ctx = new TaskContext { GameDir = this.gameDir, Backup = null };
+            foreach (var def in TaskCatalog.All)
+            {
+                if (def.Group != TaskGroup.Diagnostics || def.Modifies) { continue; }
+                ITask task;
+                try { task = def.Create(); }
+                catch (Exception) { continue; }
+                task.ReportMessage += (object s, TaskMessageEventArgs e) =>
+                {
+                    string category = Strings.T(def.DescriptionKey);
+                    collected.Add(new MessageItemViewModel(category, e.Level, e.Text));
+                };
+                try { task.DoWork(ctx); }
+                catch (Exception ex)
+                {
+                    collected.Add(new MessageItemViewModel(Strings.T(def.DescriptionKey),
+                        MessageLevel.Warning, ex.Message));
+                }
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine("# " + Strings.T("DiagReportTitle"));
+            sb.AppendLine();
+            sb.AppendLine("- " + this.AppTitle);
+            sb.AppendLine("- " + this.AuthorDisplay);
+            sb.AppendLine("- " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            sb.AppendLine("- GameDir: `" + this.gameDir + "`");
+            sb.AppendLine();
+            string current = null;
+            foreach (var m in collected)
+            {
+                if (m.Category != current) { current = m.Category; sb.AppendLine("## " + current); sb.AppendLine(); }
+                string icon = m.Level == MessageLevel.Warning ? "⚠"
+                            : m.Level == MessageLevel.Error ? "✖"
+                            : m.Level == MessageLevel.Critical ? "‼" : "✔";
+                if (m.Text.Length > 0) { sb.AppendLine("- " + icon + " " + m.Text); }
+            }
+
+            var dialog = new Microsoft.Win32.SaveFileDialog();
+            dialog.FileName = this.FilePrefix + "-Diag-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
+            dialog.Filter = "Markdown (*.md)|*.md";
+            if (dialog.ShowDialog() == true)
+            {
+                try
+                {
+                    File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(false));
+                    this.AddMessage(Strings.T("DiagReportSavedTitle"),
+                        MessageLevel.Info, dialog.FileName, "DiagReportSavedTitle");
+                }
+                catch (Exception ex)
+                {
+                    this.AddMessage(Strings.T("DiagReportTitle"),
+                        MessageLevel.Error, ex.Message, "DiagReportTitle");
                 }
             }
         }
 
         private void AutoSaveLog()
         {
+            // 玩家关闭了"执行后自动保存日志"：不落盘、也不写"已保存"日志。
+            // 手动"保存日志"按钮(SaveLog)不受影响，仍可随时导出。
+            if (!this.AutoSaveLogEnabled) { return; }
             try
             {
-                string logsDir = Path.Combine(this.basePath, "Logs");
+                string logsDir = AppConfig.Current.ResolveLogDir(this.basePath);
                 Directory.CreateDirectory(logsDir);
-                string name = "MDRegUI-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
+                string name = this.FilePrefix + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
                 File.WriteAllText(Path.Combine(logsDir, name), this.BuildLogMarkdown(), new UTF8Encoding(false));
                 this.autoSavedLogs.Add(name);
                 this.AddMessage(Strings.T("LogHeader"), MessageLevel.Info,
-                    Strings.F("LogAutoSaved", name));
+                    Strings.F("LogAutoSaved", name), "LogHeader");
             }
             catch (Exception ex)
             {
@@ -321,7 +490,7 @@ namespace MDRegUI.ViewModel
         public string BuildLogMarkdown()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("# " + Strings.T("AppNameFull"));
+            sb.AppendLine("# " + this.AppTitle);
             sb.AppendLine();
             sb.AppendLine("- " + this.AuthorDisplay);
             sb.AppendLine("- " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
@@ -372,6 +541,15 @@ namespace MDRegUI.ViewModel
             try
             {
                 System.Diagnostics.Process.Start(this.RepoUri);
+            }
+            catch (Exception) { }
+        }
+
+        private void OpenSourceProject()
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(this.SourceProjectUri);
             }
             catch (Exception) { }
         }

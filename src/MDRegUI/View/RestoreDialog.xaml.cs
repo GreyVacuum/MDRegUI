@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using MDRegUI.Backup;
+using MDRegUI.Config;
 using MDRegUI.Localization;
 using MDRegUI.Mvvm;
 
@@ -32,19 +33,31 @@ namespace MDRegUI.View
                     {
                         case BackupKind.RegistryValue: return Strings.T("Backup_RegistryValue");
                         case BackupKind.File: return Strings.T("Backup_File");
+                        case BackupKind.DefenderExclusion: return Strings.T("Backup_DefenderExclusion");
                         default: return Strings.T("Backup_FirewallRule");
                     }
                 }
             }
-            public bool CanRestore { get { return !this.Item.IsIdentical; } }
+            // 备份副本缺失的 File 项不可还原（事前预检拦截），避免用户勾选后还原失败。
+            public bool CanRestore { get { return !this.Item.IsIdentical && !this.Item.BackupMissing; } }
             public bool IsVisible { get { return true; } }
-            public string StatusText { get { return this.Item.IsIdentical ? Strings.T("RestoreStatusSame") : Strings.T("RestoreStatusDiff"); } }
+            public string StatusText
+            {
+                get
+                {
+                    if (this.Item.BackupMissing) { return Strings.T("RestoreBackupMissing"); }
+                    if (this.Item.Original == "READ_ERROR") { return Strings.T("RestoreOriginalReadError"); }
+                    return this.Item.IsIdentical ? Strings.T("RestoreStatusSame") : Strings.T("RestoreStatusDiff");
+                }
+            }
 
             public string OriginalSummary
             {
                 get
                 {
                     if (this.Item.Original == "NOT_PRESENT") { return Strings.T("RestoreOriginalAbsent"); }
+                    if (this.Item.Original == "EXISTS") { return Strings.T("RestoreOriginalExists"); }
+                    if (this.Item.Original == "READ_ERROR") { return Strings.T("RestoreOriginalReadError"); }
                     string v = this.Item.Original.Replace("\n", " | ");
                     return v.Length > 80 ? v.Substring(0, 80) + "…" : v;
                 }
@@ -66,7 +79,8 @@ namespace MDRegUI.View
             public bool Selected
             {
                 get { return this.selected; }
-                set { this.SetProperty(ref this.selected, value, "Selected"); }
+                // 不可还原项（已一致 / 备份副本缺失）永远不勾选，防御所有赋值路径（构造、全选、差异选）。
+                set { this.SetProperty(ref this.selected, value && this.CanRestore, "Selected"); }
             }
         }
 
@@ -74,7 +88,10 @@ namespace MDRegUI.View
         private sealed class BatchViewModel : INotifyPropertyChanged
         {
             public string Header; // 分组 key：批次目录名（保持原样，用于分组匹配）
-            public List<RestoreItemViewModel> Items;
+            // 关键修复：XAML 用 {Binding Items} 绑定分组子项。WPF 绑定引擎只解析 CLR 属性，
+            // 之前声明为字段导致绑定静默失败、分组子项根本不渲染。改为可写属性，
+            // 保留对象初始化器 `new BatchViewModel { Items = ... }` 的写法与 foreach 遍历。
+            public List<RestoreItemViewModel> Items { get; set; }
 
             // P4：批次头显示文案，用上已定义却未使用的 RestoreBatchHeader（三语）。
             // 保留 Header 纯作 key，显示走 DisplayHeader，避免破坏 b.Header == item.BatchName 的分组匹配。
@@ -82,6 +99,9 @@ namespace MDRegUI.View
             {
                 get { return Strings.F("RestoreBatchHeader", this.Header, this.Items.Count); }
             }
+
+            // 整批没有任何可还原项时，批次头全选框禁用，避免玩家点它却毫无反应的困惑。
+            public bool HasRestorable { get { return this.Items.Any(i => i.CanRestore); } }
 
             public bool AllChecked
             {
@@ -164,7 +184,8 @@ namespace MDRegUI.View
                     };
                 }
             }
-            this.LstBatches.ItemsSource = null;
+            this.SortBatchesNewestFirst(); // 重建后按最新在前排序，避免顺序跳回旧版
+            this.LstBatches.ItemsSource = null; // 强制刷新绑定
             this.LstBatches.ItemsSource = this.batches;
             this.UpdateRestoreCount();
         }
@@ -214,9 +235,12 @@ namespace MDRegUI.View
             var worker = new System.ComponentModel.BackgroundWorker();
             worker.DoWork += (s, e2) =>
             {
-                int restored = RestoreService.Restore(selected, basePath);
+                List<string> failed;
+                int restored = RestoreService.Restore(selected, basePath, out failed);
+                // 失败项落盘，避免"已还原 N 项"虚报掩盖问题；玩家可凭日志求助。
+                if (failed.Count > 0) { WriteFailedLog(failed); }
                 var items = RestoreService.LoadItems(basePath);
-                e2.Result = new System.Tuple<int, List<RestoreItem>>(restored, items);
+                e2.Result = new System.Tuple<int, List<RestoreItem>, List<string>>(restored, items, failed);
             };
             worker.RunWorkerCompleted += (s, e2) =>
             {
@@ -224,7 +248,7 @@ namespace MDRegUI.View
                 this.Cursor = System.Windows.Input.Cursors.Arrow;
                 this.SetUiEnabled(true);
 
-                var result = e2.Result as System.Tuple<int, List<RestoreItem>>;
+                var result = e2.Result as System.Tuple<int, List<RestoreItem>, List<string>>;
                 if (e2.Error != null)
                 {
                     MessageBox.Show(this, Strings.F("TaskManager_ExecutionFailed", e2.Error.Message),
@@ -232,8 +256,12 @@ namespace MDRegUI.View
                 }
                 else if (result != null)
                 {
-                    MessageBox.Show(this, Strings.F("RestoreDoneMsg", result.Item1),
-                        Strings.T("RestoreDoneTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+                    List<string> failed = result.Item3;
+                    string doneText = failed.Count > 0
+                        ? Strings.F("RestoreDoneWithFail", result.Item1, failed.Count)
+                        : Strings.F("RestoreDoneMsg", result.Item1);
+                    MessageBoxImage icon = failed.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information;
+                    MessageBox.Show(this, doneText, Strings.T("RestoreDoneTitle"), MessageBoxButton.OK, icon);
                 }
 
                 // 刷新各项状态（包含还原自身产生的撤销快照批次）
@@ -250,6 +278,23 @@ namespace MDRegUI.View
             this.BtnCancel.IsEnabled = enabled;
         }
 
+        private void WriteFailedLog(List<string> failed)
+        {
+            try
+            {
+                string logsDir = AppConfig.Current.ResolveLogDir(this.basePath);
+                System.IO.Directory.CreateDirectory(logsDir);
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+                string path = System.IO.Path.Combine(logsDir, "MDRegUI-RestoreFailed-" + stamp + ".md");
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine("# " + Strings.T("RestoreFailedListTitle"));
+                sb.AppendLine();
+                foreach (string f in failed) { sb.AppendLine("- " + f); }
+                System.IO.File.WriteAllText(path, sb.ToString(), new System.Text.UTF8Encoding(false));
+            }
+            catch (Exception) { }
+        }
+
         private void BtnCancel_Click(object sender, RoutedEventArgs e)
         {
             this.DialogResult = false;
@@ -259,6 +304,16 @@ namespace MDRegUI.View
         {
             int n = this.AllItems().Count(i => i.Selected && i.CanRestore);
             this.BtnRun.Content = Strings.F("RestoreBtnRun", n);
+        }
+
+        /// <summary>
+        /// 界面按批次名(时间戳)降序显示——最近的备份排最前，玩家不必滚到底部。
+        /// 只影响显示顺序；RestoreService.ListBatches 仍按时间正序，因为
+        /// 保留策略 ApplyRetention 依赖它删除最旧批次，两者不可混淆。
+        /// </summary>
+        private void SortBatchesNewestFirst()
+        {
+            this.batches.Sort((x, y) => string.Compare(y.Header, x.Header, StringComparison.Ordinal));
         }
     }
 }

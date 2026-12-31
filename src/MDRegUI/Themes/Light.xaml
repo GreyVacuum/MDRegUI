@@ -44,6 +44,8 @@
     <!-- 浅色主题：线性图标用原黑色版，保证在浅色按钮/面板上可见 -->
     <BitmapImage x:Key="ImgGitHub" UriSource="pack://application:,,,/MDRegUI;component/Icons/github-mark.png"/>
     <BitmapImage x:Key="ImgLog" UriSource="pack://application:,,,/MDRegUI;component/Icons/log.png"/>
+    <!-- 浅色主题下显示月亮：点击切换到深色。用深色版保证在浅色按钮上可见 -->
+    <BitmapImage x:Key="ImgThemeIcon" UriSource="pack://application:,,,/MDRegUI;component/Icons/moon-dark.png"/>
 
     <Style x:Key="ThemedButton" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource BrBtnBg}"/>

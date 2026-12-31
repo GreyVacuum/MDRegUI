@@ -31,9 +31,9 @@ so mod authors can adapt the tool **without touching source code**.
 | 6 | Localization | resx + Designer + satellite assemblies | Embedded plain-text string tables (en / zh-Hans / zh-Hant), zero designer files; in-app language switcher; UI language = log language |
 | 7 | Themes | Single fixed dark style | Dark / Light theme toggle (☾/☀), remembered in `MDRegUI.ini` |
 | 8 | Silent mode | N/A | `/silent` command-line switch: runs cfg-default tasks, auto backup, auto log, no UI — for pack installers |
-| 9 | Logging | Manual save only (current + English) | Auto-save to `Logs\` after every run + manual save in current UI language |
+| 9 | Logging | Manual save only (current + English) | Auto-save to `RegDatas\Logs\` after every run + manual save in current UI language |
 | 10 | Backup retention | N/A | `[Backup] RetentionRuns` keeps the newest N batches |
-| 11 | Robustness | Basic | Single-instance mutex, unhandled-exception crash dump to `Logs\` |
+| 11 | Robustness | Basic | Single-instance mutex, unhandled-exception crash dump to `RegDatas\Logs\` |
 | 12 | UI layout | Similar two-pane layout | Redesigned: top bar with badge/theme/language/author, grouped task list with modify badges, log pane, backup summary bar, per-mockup button bar |
 | 13 | Attribution visibility | Always shown | `ShowSourceProject` / `ShowAuthor` / `ShowGitHubLink` config keys (each independent, default show). **LICENSE and this disclosure file always ship regardless** |
 | 14 | Author credit | SadPencil only | `SadPencil / GreyVacuum` |
@@ -62,57 +62,19 @@ The task-level logic was **faithfully ported, not re-invented**. In particular:
 - `View/RestoreDialog.xaml(.cs)`, `View/ConfirmDialog.xaml(.cs)`
 - `Docs/MDRegUI-Cfg-Reference.md`, `Docs/Changes-vs-Mo3RegUI.md`
 
-## v1.0.0 Test-Build Audit Fixes (2026-12-15)
+## v1.0.0 Stable Release (2026-12-17)
 
-Issues found in full code audits, all fixed in this test build:
+This is a thoroughly reviewed and tested stable baseline, starting a fresh version line. It consolidates all earlier fixes with a focus on real player usage:
 
-| # | Issue | Fix |
-|---|-------|-----|
-| 1 | Task-list header showed the literal "Task list ({0} items)" | Switched to formatted call; now shows the real count (e.g. "Task list (22 items)") |
-| 2 | No select-all master switch on the task list | Added a **global tri-state select-all** plus a **per-group tri-state select-all** (checked = all, unchecked = none, grey = partial) |
-| 3 | Color emoji (💾🌙💥🟢🟠🔵) rendered as tofu boxes under WPF/.NET 4.0 | Removed or replaced with Basic-Multilingual-Plane symbols (theme ☾/☀, log ‼) for cross-system display |
-| 4 | Restore button showed "{0}" and a duplicate count | Switched to formatted call; now "Restore (N items)" |
-| 5 | Confirmation banner showed a duplicated `Backup\Backup\` path and said states were "already snapshotted" | Added a dedicated confirmation string: "will back up … to Backup\ before execution" |
-| 6 | GitHub button opened the upstream Mo3RegUI repo | Now opens this project's repo `GreyVacuum/MDRegUI` |
-| 7 | All 5 registry values written by the registration task displayed as "Game serial number" | Each value now shows its own label (product name / install path / SKU / version / serial) |
-| 8 | ASLR detection failure logged "Unrecognized boolean value False" | Now prints the actual captured output |
-| 9 | Traditional-Chinese "分組" was mistakenly written in Simplified form | Corrected |
-| 10 | Parallel tasks writing the backup manifest concurrently could drop lines / clash on file indexes | Manifest writes are now guarded by a lock |
-| 11 | Command output exceeding the pipe buffer could deadlock | Switched to async output reads before waiting for exit |
+- **Config**: full key validation, invalid values warn and fall back; Chinese encoding (UTF-8 / ANSI/GBK) auto-detected; `VulnerableAvExes` uses commas (`;` is reserved for comments). New `[Brand]` section overrides app title / subtitle / author / short name (filename prefix); empty uses built-in 4-language text, set values are fixed overrides; cleanup recognizes both new and built-in log prefixes.
+- **Task list**: stable tri-state select-all with no rebound; sub-item checkboxes render and work; hover shows "what it does / what it touches / restorable". cfg `EnableTaskTrimming` (master switch), `EnabledTasks` (allow-list, hides non-listed tasks) and `DisabledTasks` (deny-list, greys out and skips tasks on run) let distributors trim the task list; turning the master switch off restores all tasks, and unknown IDs are warned in the log.
+- **Data safety**: auto-snapshot before changes, selectable per-item restore; read failures are never mistaken for "absent"; failed restores are logged; only successful items are counted. The Defender-exclusion task is **off by default** — an exclusion stops real-time scanning of the whole game folder, and file-infecting viruses (Sality / Jadtre, etc.) hide inside exes, so it must only be enabled for a trusted game copy; the hover text carries the full warning.
+- **Robustness**: external commands have timeouts; process-mitigation bypasses execution policy; startup exceptions reset state instead of locking the UI.
+- **Localization**: Simplified / Traditional Chinese, English and Russian; UI language is also the log language.
+- **Data folders**: backups and logs are gathered under `RegDatas\Backup\` and `RegDatas\Logs\` next to the exe; paths are configurable; a "Clean up" button manages old data visually.
+- **File info**: right-click → Properties → Details shows full title / description / company / product / copyright / version (1.0.0).
 
-A second 5-pass strict re-audit added these fixes:
-
-| # | Issue | Fix |
-|---|-------|-----|
-| 12 | The Execute button bound both Command and Click, and both paths invoke execution; per WPF event order Command runs before the confirmation dialog, so registry / file / firewall changes could happen before the user confirms | Removed the duplicate Command binding, keeping only the Click entry (which owns confirmation); added `IsEnabled` to disable the button while running, plus a re-entry guard in `Run()` |
-| 13 | The backup manifest serializer did not escape backslashes: games installed under paths containing `\name`, `\new`, `\net` (e.g. `C:\Games\name`) had their paths corrupted by the restore parser (misread as newlines); UNC `\\server` paths got collapsed | Backslashes are now escaped first, strictly paired with the parser rules; round-trip tests verify all paths restore correctly |
-| 14 | The README top only linked the upstream repo, with no explicit link to this project's home | Added "Project home: https://github.com/GreyVacuum/MDRegUI" to both Chinese and English READMEs |
-
-A third pass against the upstream source added this fix:
-
-| # | Issue | Fix |
-|---|-------|-----|
-| 15 | Resolution check direction was reversed: local code used `host.Fits(max)`, upstream uses `max.Fits(host)`. This wrongly fell back for a 1920x1080 desktop and wrote above-limit resolutions (2560x1440 / 4K) into the game config | Restored `maxResolution.Fits(hostResolution)` to match upstream; cross-checked against upstream source and verified with 5 resolution scenarios |
-
-### Rounds 7–10: Full Source-Cross-Check Against Upstream (2026-12-15)
-
-Cross-checked the local 3 merged task files against upstream's 22 individual task sources one by one. All 22 tasks are present, and key constants (QRes SHA256, SKU 8448/10496, Version 65542/65537, 22-digit serial, ForegroundLockTimeout, .NET 4.8 threshold, wsock32.dll) are all equal — a faithful port. Found and fixed 2 items:
-
-| # | Issue | Fix |
-|---|-------|-----|
-| 16 | `TaskManager.DoWork` caught task exceptions and reported "execution failed", but did not rethrow to BackgroundWorker, leaving `e.Error` null → `RunWorkerCompleted` also reported "execution complete". A single failure produced two contradictory log lines, misleading users | Removed the `try/catch` in `DoWork` so exceptions bubble to `e.Error`, handled once by `RunWorkerCompleted` (matching upstream RELEASE behavior) |
-| 17 | After the resolution limits were externalized to cfg, `ScreenResolution(string)` still used `int.Parse`; a user editing it to `1920X1200`, `1920x`, or an empty value threw and crashed the Resolution task | Added `ScreenResolution.TryParse` (accepts x/X/× separators, `TryParse` validation, rejects non-positive values); the config layer keeps the default and logs a warning on invalid values instead of crashing |
-
-### Restore Dialog Focused Audit (2026-12-16)
-
-A layout & functional review of the Restore Backup dialog found and fixed 4 items:
-
-| # | Issue | Fix |
-|---|-------|-----|
-| 18 | Restoring creates a new "undo snapshot" batch whose task name comes from `Task_` + `TaskId("Restore")`; no `Task_Restore` key existed, so every language showed the literal `Task_Restore` | Added a `Task_Restore` key in all three languages ("Pre-restore state / undo snapshot"), following the existing `Strings.T("Task_"+id)` convention |
-| 19 | The batch header select-all `AllChecked` getter checked all items (including "already identical / cannot restore" ones) while the setter only changed restorable items → the always-false item kept the getter false, so WPF reverted the check when clicked | Getter now counts only restorable items (`restorable.Count>0 && All(Selected)`) and avoids false-positive on empty batches; the runtime `Selected && CanRestore` safety filter is untouched |
-| 20 | The "Select all" button selected every item including "already identical / no restore needed" ones, showing a greyed check that misleads (execution still filtered them out) | `BtnSelectAll_Click` now filters by `CanRestore`, selecting only restorable items |
-| 21 | The batch header showed a raw timestamp (`Header=BatchName`); the three-language `RestoreBatchHeader` ("Run {0} — {1} change(s)") was defined but never used | Kept `Header` as the grouping key (preserving group matching), added `DisplayHeader` formatted via `RestoreBatchHeader`, and pointed the XAML binding at `DisplayHeader` |
+Verification: all sources pass a real .NET Framework 4.0 semantic compile; dictionaries fully aligned; checkbox-state, config parsing, path and cleanup out-of-scope tests all pass.
 
 ### Round 11: 50-Pass Full Audit & Parallel State-Machine Hardening (2026-12-31)
 
