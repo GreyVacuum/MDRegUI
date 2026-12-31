@@ -9,6 +9,7 @@ using System.Windows;
 using MDRegUI.Config;
 using MDRegUI.Localization;
 using MDRegUI.ViewModel;
+using MDRegUI.ViewModel.Tasks;
 using MDRegUI.View;
 
 namespace MDRegUI
@@ -67,6 +68,16 @@ namespace MDRegUI
                 Strings.SetLanguageAuto(AppConfig.Current.Language);
             }
 
+            // 自保护：启动时对本程序自身 exe 做感染检测（与 InfectedExeCheck 同一套结构特征）。
+            // 被感染的本程序一旦运行即成为文件感染型病毒的传播源，必须拒绝启动；
+            // 静默模式不弹窗，写检查报告到 Logs\ 后直接退出。
+            bool silent = ContainsSilent(e.Args);
+            if (DetectSelfInfection(basePath, silent))
+            {
+                Shutdown();
+                return;
+            }
+
             // 主题
             ThemeManager.Apply(UiState.Current.Theme);
 
@@ -82,7 +93,6 @@ namespace MDRegUI
             }
 
             // /silent 静默模式（P2）：全 cfg 默认任务 + 自动备份 + 日志自动落盘，无 UI
-            bool silent = ContainsSilent(e.Args);
             var window = new MainWindow(basePath, gameDir);
             if (silent)
             {
@@ -93,6 +103,61 @@ namespace MDRegUI
             else
             {
                 window.Show();
+            }
+        }
+
+        /// <summary>自保护：检测本程序 exe 是否携带文件感染型病毒（Parite）结构特征。
+        /// 返回 true 表示已拒绝运行（交互模式已弹窗 / 静默模式已写报告）。
+        /// 自身读取或解析失败时放行——不构成传播路径，且与下游任务
+        /// 「只拒绝确定的风险，失败不臆断」的策略一致。</summary>
+        private static bool DetectSelfInfection(string basePath, bool silent)
+        {
+            try
+            {
+                string selfExe = Assembly.GetExecutingAssembly().Location;
+                if (string.IsNullOrEmpty(selfExe) || !File.Exists(selfExe)) { return false; }
+                PeInfo selfPe = PeInspector.Parse(File.ReadAllBytes(selfExe));
+                if (selfPe == null) { return false; }
+                var findings = PeInspector.FindInfections(selfPe);
+                if (findings.Count == 0) { return false; }
+
+                var detail = new StringBuilder();
+                foreach (PeInfectionFinding f in findings)
+                {
+                    string section = string.IsNullOrEmpty(f.SectionName) ? "?" : f.SectionName;
+                    detail.AppendLine("- " + Strings.F(KindKey(f.Kind), section));
+                }
+                if (silent)
+                {
+                    try
+                    {
+                        string logsDir = Path.Combine(basePath, "Logs");
+                        Directory.CreateDirectory(logsDir);
+                        File.WriteAllText(Path.Combine(logsDir, "MDRegUI-selfcheck-"
+                            + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md"),
+                            "# MDRegUI self-check: infection detected, run refused\n\n```\n"
+                            + selfExe + "\n" + detail + "```");
+                    }
+                    catch (Exception) { }
+                    return true;
+                }
+                MessageBox.Show(Strings.F("SelfInfectedMsg", selfExe, detail.ToString().TrimEnd()),
+                    Strings.T("SelfInfectedTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private static string KindKey(PeInfectionFindingKind kind)
+        {
+            switch (kind)
+            {
+                case PeInfectionFindingKind.PariteStructure: return "SelfFinding_PariteStructure";
+                case PeInfectionFindingKind.PariteIatHijack: return "SelfFinding_PariteIatHijack";
+                default: return "SelfFinding_KnownVirusSection";
             }
         }
 

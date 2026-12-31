@@ -603,6 +603,32 @@ namespace MDRegUI.ViewModel.Tasks
             uint v3 = BitConverter.ToUInt32(data, callRaw + 0x3C) ^ key;
             uint v4 = BitConverter.ToUInt32(data, callRaw + 0x40) ^ key;
 
+            // ---- 步骤 2b（官方 0x401000 CRC32 / 0x403f06 比对语义）：解密 call 目标处 0x50 字节
+            // 计算 CRC32，识别变种 C（hash 0x6d9c9c20：OEP 受交错掩码二次加密，40416d→4041ac）。
+            // 该变种的本工具不支持解掩码，必须确定性拒绝——否则 OEP 闸门只是概率性兜底，可能写坏 EP。
+            // A/B 变种（0xc8e79644 / 0xb2740f34）与未知 hash 均走普通修复路径（官方 jne 4041ae 同款）。
+            {
+                // 官方语义：在副本上解密 [call, call+0x300) 的 dword（dword@call = 定位时解出的
+                // E8+rel32 低 3 字节，官方成功路径不恢复；rel32 取自解密后的 call+1 dword）
+                byte[] tmp = (byte[])data.Clone();
+                int decEnd = Math.Min(callRaw + 0x300, data.Length);
+                for (int o = callRaw; o + 4 <= decEnd; o += 4)
+                {
+                    WriteUInt32(tmp, o, BitConverter.ToUInt32(tmp, o) ^ key);
+                }
+                uint rel32 = BitConverter.ToUInt32(tmp, callRaw + 1);
+                long target = (long)callRaw + 5 + rel32;
+                if (target < 0 || target + 0x50 > data.Length)
+                {
+                    return Fail(result, "decoder call target out of bounds");
+                }
+                uint variantHash = Crc32(tmp, (int)target, 0x50);
+                if (variantHash == 0x6d9c9c20u)
+                {
+                    return Fail(result, "variant C (interleaved OEP mask) is not supported; refusing");
+                }
+            }
+
             // 闸门：OEP 必须落在非病毒节区且有 raw 数据
             PeSection oepSection = pe.SectionContainingRva(oep);
             if (oepSection == null || oepSection == virus || oepSection.SizeOfRawData == 0)
@@ -727,24 +753,43 @@ namespace MDRegUI.ViewModel.Tasks
         }
 
         /// <summary>BitDefender 官方语义：在病毒节起始 [0x0A,0x60) 窗口内找解码器回跳指令
-        /// 0x75 xx（xx&gt;0xD0，向后跳的 jne），跳过其后的 0x90 填充，从该处起按字节对齐
-        /// （最多回退 2 字节）以 key 解密，直到低字节解出 0xE8（call rel32）。纯计算，
+        /// 0x75 xx（xx&gt;0xD0，向后跳的 jne），跳过其后的 0x90 填充（官方以 0x60 为界，40408e–40409a），
+        /// 从该处起按字节回退（最多 2 字节）以 key 解密，直到低字节解出 0xE8（call rel32）。纯计算，
         /// 不改动缓冲区。找不到返回 -1。</summary>
         private static int FindDecoderCall(byte[] data, int virusRawStart, int virusRawEnd, uint key)
         {
             int limit = Math.Min(virusRawStart + 0x60, virusRawEnd - 5);
+            int padLimit = Math.Min(virusRawStart + 0x60, virusRawEnd);
             for (int i = virusRawStart + 0x0A; i < limit; i++)
             {
                 if (data[i] != 0x75 || data[i + 1] <= 0xD0) { continue; }
                 int p = i + 2;
-                while (p < virusRawEnd && data[p] == 0x90) { p++; }
+                while (p < padLimit && data[p] == 0x90) { p++; }
                 for (int a = 0; a < 3 && p - a >= virusRawStart; a++)
                 {
+                    if (p - a + 4 > data.Length) { break; }
                     uint v = BitConverter.ToUInt32(data, p - a) ^ key;
                     if ((v & 0xFF) == 0xE8) { return p - a; }
                 }
             }
             return -1;
+        }
+
+        /// <summary>标准反射 CRC32（多项式 0xEDB88320），与官方 0x401000 查表实现（0x40d030 处
+        /// 标准表）语义一致，用于解码后代码块的变种识别。</summary>
+        private static uint Crc32(byte[] data, int offset, int count)
+        {
+            uint crc = 0xFFFFFFFFu;
+            for (int i = 0; i < count; i++)
+            {
+                crc ^= data[offset + i];
+                for (int b = 0; b < 8; b++)
+                {
+                    uint mask = (crc & 1) != 0 ? 0xEDB88320u : 0u;
+                    crc = (crc >> 1) ^ mask;
+                }
+            }
+            return ~crc;
         }
 
         /// <summary>闸门：导入名结构 RVA 必须落在非病毒节区的可读 raw 数据内且不越过 SizeOfImage。</summary>

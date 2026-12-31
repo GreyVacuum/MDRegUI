@@ -183,6 +183,22 @@
 
 详见 [`Docs/Audit-Round5-BitDefender-Alignment.md`](Audit-Round5-BitDefender-Alignment.md)。
 
+### 第 6 轮复核 + 工具自身防感染（2027-01-01）
+
+对第 5 轮的每个常量逐条对回 BitDefender 官方反汇编复核，发现并修复 2 个缺陷：
+
+- **解码器 0x90 填充跳过边界**收紧为官方 `0x60` 窗口（原用节尾做界，比官方宽松）。
+- **变种 C 确定性拒绝**：按官方 `0x401000` 语义实现标准反射 CRC32，call 目标 0x50
+  解密字节 hash 命中 `0x6d9c9c20`（OEP 交错掩码变种）即拒绝——修复此前仅概率性
+  OEP 闸门兜底、可能写坏 EP 的隐患。
+
+新增**工具自身防感染**（R68）：启动时对本程序 exe 做感染检测（与感染检测任务同一套
+结构特征），检出即三语警告并拒绝启动；`/silent` 模式写 `Logs\MDRegUI-selfcheck-*.md`
+后退出。自保护恒开、无 cfg 键。审查矩阵扩至 **68 项**全 PASS，e2e 扩至 **5 用例**
+全 PASS（新增 CRC32 逆向伪造变种 C 负面用例）。
+
+详见 [`Docs/Audit-Round6-Review-SelfProtection.md`](Audit-Round6-Review-SelfProtection.md)。
+
 ## 许可证声明
 
 本程序为自由软件：你可以根据自由软件基金会发布的 GNU 通用公共许可证条款（许可证第 3 版，或你选择的任何更新版本）重新分发和 / 或修改它。本程序的发布出于实用目的，但**不作任何担保**；亦不暗含对适销性或特定用途适用性的担保。详情请参阅 GNU 通用公共许可证。

@@ -195,6 +195,27 @@ Audit round 5 obtained and disassembled the **official BitDefender Parite Remova
 
 See [`Docs/Audit-Round5-BitDefender-Alignment.md`](Audit-Round5-BitDefender-Alignment.md).
 
+### Audit round 6 + self anti-infection protection (2027-01-01)
+
+Every constant from audit round 5 was re-verified field-by-field against the BitDefender
+official disassembly; two defects were found and fixed:
+
+- **Decoder 0x90 padding skip bound** tightened to the official `0x60` window (previously
+  bounded by the section end, more permissive than official).
+- **Deterministic variant C refusal**: a standard reflected CRC32 is implemented per the
+  official `0x401000` semantics; when the hash of the 50 decrypted bytes at the call
+  target hits `0x6d9c9c20` (the interleaved-OEP-mask variant) the repair is refused —
+  fixing a hazard where only the probabilistic OEP gate guarded against writing a broken EP.
+
+New **self anti-infection protection** (R68): at startup the tool checks its own exe
+using the same structural signatures as the infection-check task; on detection it shows
+a trilingual warning and refuses to run; `/silent` mode writes
+`Logs\MDRegUI-selfcheck-*.md` and exits. Always on, no cfg key. Audit matrix now
+**68/68 PASS**; e2e extended to **5 cases** all PASS (including a CRC32-forged variant C
+negative case).
+
+See [`Docs/Audit-Round6-Review-SelfProtection.md`](Audit-Round6-Review-SelfProtection.md).
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the
