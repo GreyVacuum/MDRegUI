@@ -216,6 +216,19 @@ negative case).
 
 See [`Docs/Audit-Round6-Review-SelfProtection.md`](Audit-Round6-Review-SelfProtection.md).
 
+### Self-repair: an infected copy of this tool can shed the virus and return to normal (2027-01-01)
+
+On top of the startup self-check (R68 "infected, refuse to run"), a self-repair path was
+added (R69): when a Parite infection is detected and all disinfection gates pass, the
+user is asked for consent, then the same disinfection engine repairs the tool itself —
+repaired bytes are written to a temp file and verified byte-by-byte on read-back, the
+infected original is renamed to `.infected-<timestamp>.backup` (kept as evidence and
+rollback), and the repaired file is moved into place; failure there rolls the backup
+back automatically. Restarting the tool afterwards returns it to normal. Unrepairable
+cases (non-Parite / gate refusal) fall back to the refuse-to-run behavior with a
+reason; silent mode never modifies files. Four trilingual strings were added (including
+a resident-virus re-infection warning). Audit matrix now **69/69 PASS**.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the
