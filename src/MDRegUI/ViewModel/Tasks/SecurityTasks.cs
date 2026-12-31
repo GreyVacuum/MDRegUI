@@ -21,18 +21,22 @@ namespace MDRegUI.ViewModel.Tasks
     //  - 导入表劫持特征：kernel32 导入表前两个 Thunk 被替换为
     //    LoadLibraryA / GetProcAddress 且其 RVA 指向病毒节区。
     //    来源：360百科《Virus.Win32.Parite.A》词条、52pojie 解码后配置结构 dump。
-    //  - 清除算法：52pojie 帖子《Worm.Parite.Residented 详细分析+专杀工具src》
-    //    作者 Azure[LCG] 公开的 ResidentKiller 核心源码（逐字段核对）：
-    //      key   = 入口点多态解码器第一条 imm32 指令（0x68 或 (b&0xB0)==0xB0）的操作数
-    //      data  = 第二条同类指令的操作数（病毒数据区 VA）
-    //      oep   = *(data + 0x10) ^ key
-    //      imp1  = (*(data + 0x28) ^ key) - ImageBase   // 原 kernel32 第 1 个导入名 RVA
-    //      imp2  = (*(data + 0x2C) ^ key) - ImageBase   // 原 kernel32 第 2 个导入名 RVA
-    //      ILT[0]= imp1 - 2（IMAGE_IMPORT_BY_NAME 前有 2 字节 Hint）
-    //      ILT[1]= imp2 - 2
-    //      EP=oep；清零末节头；NumberOfSections--；SizeOfImage 回退到病毒节 VA
-    //    其样本核心 DLL（cft3B18.tmp, 2001-10-11）与 TeamT5 公布的 IoC 同 hash，
-    //    即两独立来源分析的是同一变体；帖子中解码后的配置 dump 与上述偏移逐字段吻合。
+    //  - 清除算法：BitDefender 官方 Parite Removal Tool 反汇编逐条核对
+    //    （antiparite-en UPX 卸壳后：检测例程 0x403D8E / 修复例程 0x403F82），
+    //    并与 TeamT5 博客配置 dump（call=0x00419020 区域）、52pojie 公开描述三方交叉印证：
+    //      key    = 入口点起首条 imm32 指令（0x68 或 (b&0xB0)==0xB0）的操作数
+    //      call   = 病毒节起始 [0x0A,0x60) 内 0x75 xx（xx>0xD0 回跳 jne）之后的
+    //               0x90 填充尽头，滑动 XOR key 解密（≤2 字节回退）解出 0xE8 处
+    //      oep    = *(call+0x0C) ^ key
+    //      off1   = *(call+0x2C) ^ key       // 被劫持数组 #1 的文件偏移
+    //      v1/v2  = *(call+0x30/0x34) ^ key  // 数组 #1 前两项原值（IMAGE_IMPORT_BY_NAME 结构 RVA）
+    //      off2   = *(call+0x38) ^ key       // 数组 #2 文件偏移（0 = 无）
+    //      v3/v4  = *(call+0x3C/0x40) ^ key
+    //      原值逐字写回（无 ±2 调整）；EP=oep；清零末节头；NumberOfSections--；
+    //      SizeOfImage 回退到病毒节 VA；病毒节物理居末时截断还原
+    //    已知局限：变种 C（官方 hash 0x6D9C9C20，OEP 经 v1/v3 交错密钥二次加密）
+    //    在配置一致性闸门处拒绝，不盲修；与 52pojie ResidentKiller 附件完整源码
+    //    （需论坛登录，未获取）的语义差异已在审查文档披露。
     //  - 安全闸门：任何一步校验不过即拒绝动手（文件原样不动），且修改全部在
     //    内存缓冲完成、回读验证通过后才写盘；写盘前强制 BackupStore 快照可还原。
     //  ====================================================================
@@ -574,31 +578,30 @@ namespace MDRegUI.ViewModel.Tasks
             byte[] data = pe.Data;
             PeSection virus = pe.LastSection;
 
-            // ---- 步骤 1（52pojie 源码语义）：从 EP 起扫描多态解码器，取 key 与数据区 VA ----
+            // ---- 步骤 1：从 EP 起扫描首条 imm32 指令取 XOR key（官方同款启发式）----
             int epRaw = pe.RvaToRaw(pe.EntryPointRva);
             if (epRaw < 0) { return Fail(result, "entry point has no raw data"); }
+            int virusRawStart = (int)virus.PointerToRawData;
             int virusRawEnd = (int)Math.Min((long)virus.PointerToRawData + virus.SizeOfRawData, data.Length);
 
             int keyPos = ScanImm32(data, epRaw, virusRawEnd);
             if (keyPos < 0 || keyPos + 5 > virusRawEnd) { return Fail(result, "decoder key instruction not found"); }
             uint key = BitConverter.ToUInt32(data, keyPos + 1);
 
-            int dataVaPos = ScanImm32(data, keyPos + 5, virusRawEnd);
-            if (dataVaPos < 0 || dataVaPos + 5 > virusRawEnd) { return Fail(result, "decoder data-address instruction not found"); }
-            uint dataVa = BitConverter.ToUInt32(data, dataVaPos + 1);
+            // ---- 步骤 2（官方语义）：定位解码器回跳指令后的 0xE8 call，配置块以 call 为基准 ----
+            int callRaw = FindDecoderCall(data, virusRawStart, virusRawEnd, key);
+            if (callRaw < 0 || callRaw + 0x44 > virusRawEnd)
+            {
+                return Fail(result, "decoder call / config block not found");
+            }
 
-            // 闸门：数据区必须落在病毒节区 VA 范围内（key 取错或变体不符在此被拦截）
-            if (dataVa < pe.ImageBase) { return Fail(result, "decoder data address below ImageBase"); }
-            uint dataRva = dataVa - pe.ImageBase;
-            if (!InSectionRva(dataRva, virus)) { return Fail(result, "decoder data address outside virus section"); }
-            int dataRaw = pe.RvaToRaw(dataRva);
-            if (dataRaw < 0) { return Fail(result, "decoder data address has no raw data"); }
-
-            // ---- 步骤 2：读配置字段（+0x10 OEP / +0x28 imp1 / +0x2C imp2），XOR 解码 ----
-            if (dataRaw + 0x30 > virusRawEnd) { return Fail(result, "config fields beyond virus section raw data"); }
-            uint oep = BitConverter.ToUInt32(data, dataRaw + 0x10) ^ key;
-            uint imp1Va = BitConverter.ToUInt32(data, dataRaw + 0x28) ^ key;
-            uint imp2Va = BitConverter.ToUInt32(data, dataRaw + 0x2C) ^ key;
+            uint oep = BitConverter.ToUInt32(data, callRaw + 0x0C) ^ key;
+            uint off1 = BitConverter.ToUInt32(data, callRaw + 0x2C) ^ key;
+            uint v1 = BitConverter.ToUInt32(data, callRaw + 0x30) ^ key;
+            uint v2 = BitConverter.ToUInt32(data, callRaw + 0x34) ^ key;
+            uint off2 = BitConverter.ToUInt32(data, callRaw + 0x38) ^ key;
+            uint v3 = BitConverter.ToUInt32(data, callRaw + 0x3C) ^ key;
+            uint v4 = BitConverter.ToUInt32(data, callRaw + 0x40) ^ key;
 
             // 闸门：OEP 必须落在非病毒节区且有 raw 数据
             PeSection oepSection = pe.SectionContainingRva(oep);
@@ -607,15 +610,13 @@ namespace MDRegUI.ViewModel.Tasks
                 return Fail(result, "decoded OEP outside a valid non-virus section");
             }
 
-            // 闸门：imp1/imp2 必须是节区内可读的 ASCII 导入名（IMAGE_IMPORT_BY_NAME 的 Name）
-            if (imp1Va < pe.ImageBase || imp2Va < pe.ImageBase || imp1Va == imp2Va)
+            // 闸门：原值必须是非病毒节区内可读的导入名结构（IMAGE_IMPORT_BY_NAME = Hint 2 字节 + Name）
+            if (!IsValidImportStructRva(pe, virus, v1) || !IsValidImportStructRva(pe, virus, v2) || v1 == v2)
             {
-                return Fail(result, "decoded import name VAs invalid");
+                return Fail(result, "decoded import struct RVAs invalid");
             }
-            uint imp1Rva = imp1Va - pe.ImageBase;
-            uint imp2Rva = imp2Va - pe.ImageBase;
-            string name1 = ReadImportName(pe, imp1Rva);
-            string name2 = ReadImportName(pe, imp2Rva);
+            string name1 = ReadImportName(pe, v1 + 2);
+            string name2 = ReadImportName(pe, v2 + 2);
             if (name1.Length == 0 || name2.Length == 0)
             {
                 return Fail(result, "decoded import names are not readable ASCII");
@@ -633,9 +634,27 @@ namespace MDRegUI.ViewModel.Tasks
                 return Fail(result, "kernel32 first two import thunks not hijacked");
             }
 
-            // ---- 步骤 4：在内存中执行修复（OEP / Thunk / 节头 / SizeOfImage / 截断）----
-            if (iltHijacked) { WriteThunkPair(pe, iltRva, imp1Rva, imp2Rva); }
-            if (iatHijacked) { WriteThunkPair(pe, iatRva, imp1Rva, imp2Rva); }
+            // 闸门：配置声明的劫持位置必须与运行时检测到的被劫持数组一一对应
+            int iltRaw = pe.RvaToRaw(iltRva);
+            int iatRaw = pe.RvaToRaw(iatRva);
+            var plan = new List<uint[]>();   // { arrayRva, value1, value2 }
+            bool iltPlanned = false, iatPlanned = false;
+            if (off1 == (uint)iltRaw && iltHijacked) { plan.Add(new[] { iltRva, v1, v2 }); iltPlanned = true; }
+            else if (off1 == (uint)iatRaw && iatHijacked) { plan.Add(new[] { iatRva, v1, v2 }); iatPlanned = true; }
+            else { return Fail(result, "config hijack offset #1 does not match a hijacked thunk array"); }
+            if (off2 != 0)
+            {
+                if (!IsValidImportStructRva(pe, virus, v3) || !IsValidImportStructRva(pe, virus, v4) || v3 == v4)
+                {
+                    return Fail(result, "decoded import struct RVAs #2 invalid");
+                }
+                if (off2 == (uint)iltRaw && iltHijacked && !iltPlanned) { plan.Add(new[] { iltRva, v3, v4 }); iltPlanned = true; }
+                else if (off2 == (uint)iatRaw && iatHijacked && !iatPlanned) { plan.Add(new[] { iatRva, v3, v4 }); iatPlanned = true; }
+                else { return Fail(result, "config hijack offset #2 does not match a hijacked thunk array"); }
+            }
+
+            // ---- 步骤 4：在内存中执行修复（原值回写 / OEP / 节头 / SizeOfImage / 截断）----
+            foreach (uint[] w in plan) { WriteThunkArray(pe, w[0], w[1], w[2]); }
 
             WriteUInt32(data, pe.OptionalHeaderOffset + 16, oep);  // AddressOfEntryPoint = OEP
 
@@ -696,7 +715,7 @@ namespace MDRegUI.ViewModel.Tasks
             return result;
         }
 
-        /// <summary>52pojie 源码语义：在 [start,end) 内找第一条 0x68（push imm32）或 (b&0xB0)==0xB0（mov r32,imm32）指令。</summary>
+        /// <summary>官方同款启发式：在 [start,end) 内找第一条 0x68（push imm32）或 (b&0xB0)==0xB0（mov r32,imm32）指令。</summary>
         private static int ScanImm32(byte[] data, int start, int end)
         {
             for (int i = start; i + 5 <= end; i++)
@@ -705,6 +724,35 @@ namespace MDRegUI.ViewModel.Tasks
                 if (b == 0x68 || (b & 0xB0) == 0xB0) { return i; }
             }
             return -1;
+        }
+
+        /// <summary>BitDefender 官方语义：在病毒节起始 [0x0A,0x60) 窗口内找解码器回跳指令
+        /// 0x75 xx（xx&gt;0xD0，向后跳的 jne），跳过其后的 0x90 填充，从该处起按字节对齐
+        /// （最多回退 2 字节）以 key 解密，直到低字节解出 0xE8（call rel32）。纯计算，
+        /// 不改动缓冲区。找不到返回 -1。</summary>
+        private static int FindDecoderCall(byte[] data, int virusRawStart, int virusRawEnd, uint key)
+        {
+            int limit = Math.Min(virusRawStart + 0x60, virusRawEnd - 5);
+            for (int i = virusRawStart + 0x0A; i < limit; i++)
+            {
+                if (data[i] != 0x75 || data[i + 1] <= 0xD0) { continue; }
+                int p = i + 2;
+                while (p < virusRawEnd && data[p] == 0x90) { p++; }
+                for (int a = 0; a < 3 && p - a >= virusRawStart; a++)
+                {
+                    uint v = BitConverter.ToUInt32(data, p - a) ^ key;
+                    if ((v & 0xFF) == 0xE8) { return p - a; }
+                }
+            }
+            return -1;
+        }
+
+        /// <summary>闸门：导入名结构 RVA 必须落在非病毒节区的可读 raw 数据内且不越过 SizeOfImage。</summary>
+        private static bool IsValidImportStructRva(PeInfo pe, PeSection virus, uint structRva)
+        {
+            return structRva >= 2 && structRva < pe.SizeOfImage
+                   && !InSectionRva(structRva, virus)
+                   && pe.RvaToRaw(structRva) >= 0;
         }
 
         private static bool InSectionRva(uint rva, PeSection s)
@@ -735,13 +783,14 @@ namespace MDRegUI.ViewModel.Tasks
             return InSectionRva(t0, pe.LastSection) && InSectionRva(t1, pe.LastSection);
         }
 
-        /// <summary>把 ILT/IAT 数组前两项回填为原导入名 RVA（Hint 结构前移 2 字节，52pojie 源码 imp-2 语义）。</summary>
-        private static void WriteThunkPair(PeInfo pe, uint thunkArrayRva, uint imp1Rva, uint imp2Rva)
+        /// <summary>把 ILT/IAT 数组前两项逐字回写为配置解出的原值（IMAGE_IMPORT_BY_NAME 结构 RVA，
+        /// 与 BitDefender 官方实现一致：写回值不做任何 ±2 调整）。</summary>
+        private static void WriteThunkArray(PeInfo pe, uint thunkArrayRva, uint v1, uint v2)
         {
             int arrayRaw = pe.RvaToRaw(thunkArrayRva);
             if (arrayRaw < 0 || arrayRaw + 8 > pe.Data.Length) { throw new InvalidOperationException("thunk array out of bounds"); }
-            WriteUInt32(pe.Data, arrayRaw, imp1Rva - 2);
-            WriteUInt32(pe.Data, arrayRaw + 4, imp2Rva - 2);
+            WriteUInt32(pe.Data, arrayRaw, v1);
+            WriteUInt32(pe.Data, arrayRaw + 4, v2);
         }
 
         /// <summary>读取导入名字符串（Name RVA 处的 NUL 结尾 ASCII）。</summary>

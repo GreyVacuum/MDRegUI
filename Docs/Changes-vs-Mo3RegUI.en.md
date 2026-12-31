@@ -184,6 +184,17 @@ Verification: on 40 official .NET Framework 4.0 reference assemblies the checksu
 
 See the per-pass verification matrix in [`Docs/Audit-50-Passes.md`](Audit-50-Passes.md) and [`Docs/Audit-Round2-56-Checks.md`](Audit-Round2-56-Checks.md) (round 2: 50-pass matrix plus one dedicated regression check per discovered bug — 56/56 PASS).
 
+### Parite disinfection aligned with the official implementation (audit round 5, 2027-01)
+
+Audit round 5 obtained and disassembled the **official BitDefender Parite Removal Tool** (bundled with a Chinese incident-response toolset on GitHub; statically analyzed after UPX unpacking) and surgically corrected the config-block semantics of the disinfection algorithm:
+
+- **Before**: per the publicly available 52pojie description, config fields `+0x28/+0x2C` were read as original import-name RVAs and written back as `imp-2` — inconsistent with the official implementation; on real samples the gates would safely refuse (feature inert, but never corrupting).
+- **After**: aligned field-by-field with the official tool — the decoder call is located via "0x75 xx backward jump + 0x90 padding + sliding XOR decryption resolving 0xE8"; OEP at call+0x0C; two "hijacked-array file offset + original value pair" groups (call+0x2C/0x30/0x34 and call+0x38/0x3C/0x40) written back **verbatim**; config offsets are cross-checked against runtime hijack detection and any mismatch refuses.
+- The disinfected synthetic sample is now **byte-identical to the pristine file** (strongest possible assertion added); audit matrix 65/65 PASS, e2e 4/4 PASS.
+- Known limitations (honest disclosure): variant C (interleaved-key double encryption of OEP) is still refused; no wild infected sample has been obtained, so on-machine verification should proceed incrementally.
+
+See [`Docs/Audit-Round5-BitDefender-Alignment.md`](Audit-Round5-BitDefender-Alignment.md).
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the
