@@ -10,51 +10,53 @@ using MDRegUI.Localization;
 namespace MDRegUI.ViewModel.Tasks
 {
     // ====================================================================
-    //  感染文件检测（只读诊断）——新增功能，上游不存在
+    //  感染文件检测（只读）与 Parite 感染清除（修改类）——新增功能，上游不存在
     //
-    //  设计依据（全部来自公开资料，逐条可溯源）：
+    //  全部技术依据（逐条可溯源，零猜测）：
     //  - Win32.Parite/Pinfi 感染特征：入口点指向最后一个节区、节区名以 "."
     //    开头 + 随机字母（如 .mpg / .heb / .spm-），节区数 +1。
     //    来源：TeamT5《Win32.Parite 深度分析與掃描程式》、
-    //          Microsoft Malware Protection Center "Virus:Win32/Parite"、
-    //          CSDN《遭遇"帕日特"》（三者描述一致）。
-    //  - Ramnit 感染特征：追加名为 ".rmnet" 的节区。
-    //  - 检测只报告"疑似"，绝不声称"已确认"；不动文件、不做清除——
-    //    Parite 修复算法的关键环节（多态解码器解析、OEP 解码密钥运算、
-    //    导入表原名存储位置）公开资料不完整，字节级实现只能靠猜，
-    //    违反本项目"禁止猜测式修复"硬门槛，故自动清除明确不实现。
-    // ====================================================================
+    //          Microsoft MMPC《Virus:Win32/Parite》、CSDN《遭遇"帕日特"》。
+    //  - Ramnit 感染特征：追加名为 ".rmnet" 的节区（公开分析一致）。
+    //  - 导入表劫持特征：kernel32 导入表前两个 Thunk 被替换为
+    //    LoadLibraryA / GetProcAddress 且其 RVA 指向病毒节区。
+    //    来源：360百科《Virus.Win32.Parite.A》词条、52pojie 解码后配置结构 dump。
+    //  - 清除算法：52pojie 帖子《Worm.Parite.Residented 详细分析+专杀工具src》
+    //    作者 Azure[LCG] 公开的 ResidentKiller 核心源码（逐字段核对）：
+    //      key   = 入口点多态解码器第一条 imm32 指令（0x68 或 (b&0xB0)==0xB0）的操作数
+    //      data  = 第二条同类指令的操作数（病毒数据区 VA）
+    //      oep   = *(data + 0x10) ^ key
+    //      imp1  = (*(data + 0x28) ^ key) - ImageBase   // 原 kernel32 第 1 个导入名 RVA
+    //      imp2  = (*(data + 0x2C) ^ key) - ImageBase   // 原 kernel32 第 2 个导入名 RVA
+    //      ILT[0]= imp1 - 2（IMAGE_IMPORT_BY_NAME 前有 2 字节 Hint）
+    //      ILT[1]= imp2 - 2
+    //      EP=oep；清零末节头；NumberOfSections--；SizeOfImage 回退到病毒节 VA
+    //    其样本核心 DLL（cft3B18.tmp, 2001-10-11）与 TeamT5 公布的 IoC 同 hash，
+    //    即两独立来源分析的是同一变体；帖子中解码后的配置 dump 与上述偏移逐字段吻合。
+    //  - 安全闸门：任何一步校验不过即拒绝动手（文件原样不动），且修改全部在
+    //    内存缓冲完成、回读验证通过后才写盘；写盘前强制 BackupStore 快照可还原。
+    //  ====================================================================
 
     public sealed class InfectedExeCheckTask : TaskBase
     {
         public override string TaskId { get { return "InfectedExeCheck"; } }
         public override string DescriptionKey { get { return "Task_InfectedExeCheck"; } }
 
-        private bool reportedGuidance;
-
         public override void DoWork(TaskContext ctx)
         {
             var knownGoodHashes = AppConfig.Current.InfectedExeKnownGoodHashes;
-
-            foreach (string rawName in AppConfig.Current.VulnerableAvExes)
+            foreach (var target in ScanTargets.Enumerate(ctx))
             {
-                string relative = rawName.Replace('/', Path.DirectorySeparatorChar);
-                string path = Path.Combine(ctx.GameDir, relative);
-                if (!File.Exists(path))
-                {
-                    // 文件缺失由 FalsePositive 任务负责硬性报错；此处仅跳过
-                    continue;
-                }
-                this.AnalyzeFile(path, relative, knownGoodHashes);
+                this.AnalyzeFile(target.Value, target.Key, knownGoodHashes);
             }
         }
 
         private void AnalyzeFile(string path, string displayName, Dictionary<string, string> knownGoodHashes)
         {
-            // 1) 已知好哈希白名单：命中即"已验证干净"，跳过启发式
+            // 1) 已知好哈希白名单：命中即"已验证干净"
             if (knownGoodHashes.Count > 0)
             {
-                string sha256 = ComputeSha256(path);
+                string sha256 = FileHash.ComputeSha256(path);
                 string known;
                 if (sha256 != null && knownGoodHashes.TryGetValue(Path.GetFileName(path), out known) && known == sha256)
                 {
@@ -65,22 +67,25 @@ namespace MDRegUI.ViewModel.Tasks
 
             try
             {
-                var findings = new List<PeInfectionFinding>();
-                uint? declaredChecksum;
-                uint? actualChecksum;
-                if (!PeInspector.Inspect(path, findings, out declaredChecksum, out actualChecksum))
+                PeInfo pe = PeInspector.Parse(File.ReadAllBytes(path));
+                if (pe == null)
                 {
                     this.Warn(Strings.F("InfectedExeCheckTask_NotPe", displayName));
                     return;
                 }
 
+                var findings = PeInspector.FindInfections(pe);
                 bool suspicious = false;
-                foreach (var finding in findings)
+                foreach (PeInfectionFinding finding in findings)
                 {
                     suspicious = true;
                     if (finding.Kind == PeInfectionFindingKind.PariteStructure)
                     {
                         this.Warn(Strings.F("InfectedExeCheckTask_SuspectedParite", displayName, finding.SectionName));
+                    }
+                    else if (finding.Kind == PeInfectionFindingKind.PariteIatHijack)
+                    {
+                        this.Warn(Strings.F("InfectedExeCheckTask_IatHijack", displayName, finding.SectionName));
                     }
                     else if (finding.Kind == PeInfectionFindingKind.KnownVirusSection)
                     {
@@ -88,14 +93,18 @@ namespace MDRegUI.ViewModel.Tasks
                     }
                 }
 
-                if (declaredChecksum.HasValue && actualChecksum.HasValue && declaredChecksum.Value != actualChecksum.Value)
+                if (pe.DeclaredChecksum != 0)
                 {
-                    // 弱信号：很多老 EXE 校验和从未维护，仅提示不作为感染判定
-                    suspicious = true;
-                    this.Warn(Strings.F("InfectedExeCheckTask_ChecksumMismatch",
-                        displayName,
-                        declaredChecksum.Value.ToString("X8", CultureInfo.InvariantCulture),
-                        actualChecksum.Value.ToString("X8", CultureInfo.InvariantCulture)));
+                    uint actual = PeInspector.ComputePeChecksum(pe.Data, pe.ChecksumFieldOffset);
+                    if (actual != pe.DeclaredChecksum)
+                    {
+                        // 弱信号：很多老 EXE 校验和从未维护，仅提示不作为感染判定
+                        suspicious = true;
+                        this.Warn(Strings.F("InfectedExeCheckTask_ChecksumMismatch",
+                            displayName,
+                            pe.DeclaredChecksum.ToString("X8", CultureInfo.InvariantCulture),
+                            actual.ToString("X8", CultureInfo.InvariantCulture)));
+                    }
                 }
 
                 if (!suspicious)
@@ -104,7 +113,7 @@ namespace MDRegUI.ViewModel.Tasks
                 }
                 else
                 {
-                    this.ReportGuidanceOnce();
+                    this.Warn(Strings.T("InfectedExeCheckTask_Guidance"));
                 }
             }
             catch (Exception ex)
@@ -113,14 +122,118 @@ namespace MDRegUI.ViewModel.Tasks
             }
         }
 
-        private void ReportGuidanceOnce()
+        private void Info(string text) { TaskReporter.Info(this, text); }
+        private void Warn(string text) { TaskReporter.Warn(this, text); }
+    }
+
+    /// <summary>Parite 感染清除（修改类，cfg 默认关闭）。只处理结构完全匹配已知可修复变体的文件。</summary>
+    public sealed class DisinfectPariteTask : TaskBase
+    {
+        public override string TaskId { get { return "DisinfectParite"; } }
+        public override string DescriptionKey { get { return "Task_DisinfectParite"; } }
+
+        public override void DoWork(TaskContext ctx)
         {
-            if (this.reportedGuidance) { return; }
-            this.reportedGuidance = true;
+            foreach (var target in ScanTargets.Enumerate(ctx))
+            {
+                this.ProcessFile(ctx, target.Value, target.Key);
+            }
+        }
+
+        private void ProcessFile(TaskContext ctx, string path, string displayName)
+        {
+            // 已知好哈希 → 已验证干净，跳过
+            var knownGoodHashes = AppConfig.Current.InfectedExeKnownGoodHashes;
+            if (knownGoodHashes.Count > 0)
+            {
+                string sha256 = FileHash.ComputeSha256(path);
+                string known;
+                if (sha256 != null && knownGoodHashes.TryGetValue(Path.GetFileName(path), out known) && known == sha256)
+                {
+                    this.Info(Strings.F("InfectedExeCheckTask_VerifiedClean", displayName));
+                    return;
+                }
+            }
+
+            PeInfo pe;
+            try
+            {
+                pe = PeInspector.Parse(File.ReadAllBytes(path));
+            }
+            catch (Exception ex)
+            {
+                this.Warn(Strings.F("InfectedExeCheckTask_CheckFailed", displayName, ex.Message));
+                return;
+            }
+            if (pe == null)
+            {
+                this.Warn(Strings.F("InfectedExeCheckTask_NotPe", displayName));
+                return;
+            }
+
+            var findings = PeInspector.FindInfections(pe);
+            bool parite = findings.Any(f => f.Kind == PeInfectionFindingKind.PariteStructure
+                                         || f.Kind == PeInfectionFindingKind.PariteIatHijack);
+            if (!parite)
+            {
+                this.Info(Strings.F("DisinfectPariteTask_NotInfected", displayName));
+                return;
+            }
+
+            DisinfectResult result = PariteDisinfector.Repair(pe);
+            if (!result.Success)
+            {
+                // 任何闸门不过 → 拒绝动手，文件原样不动
+                this.Warn(Strings.F("DisinfectPariteTask_NotReparable", displayName, result.FailureReason));
+                this.Warn(Strings.T("InfectedExeCheckTask_Guidance"));
+                return;
+            }
+
+            // 修改类：先快照（可还原），后写盘。写盘内容已在内存中回读验证。
+            ctx.Backup.SnapshotFile(this.TaskId, path, Strings.T("Backup_Desc_GameFile"));
+            File.WriteAllBytes(path, result.Data);
+
+            this.Warn(Strings.F("DisinfectPariteTask_Fixed",
+                displayName,
+                result.OepRva.ToString("X", CultureInfo.InvariantCulture),
+                result.RestoredImport1,
+                result.RestoredImport2,
+                result.RemovedSectionName,
+                result.SizeRestored ? " " + Strings.T("DisinfectPariteTask_SizeRestored") : ""));
             this.Warn(Strings.T("InfectedExeCheckTask_Guidance"));
         }
 
-        private static string ComputeSha256(string path)
+        private void Info(string text) { TaskReporter.Info(this, text); }
+        private void Warn(string text) { TaskReporter.Warn(this, text); }
+    }
+
+    /// <summary>感染检测/清除共用的扫描目标：cfg VulnerableAvExes + 游戏主程序/启动器，按完整路径去重。</summary>
+    internal static class ScanTargets
+    {
+        public static List<KeyValuePair<string, string>> Enumerate(TaskContext ctx)
+        {
+            // Key = 相对显示名；Value = 完整路径
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var targets = new List<KeyValuePair<string, string>>();
+            var candidates = new List<string>(AppConfig.Current.VulnerableAvExes);
+            candidates.Add(AppConfig.Current.GameExeName);
+            candidates.Add(AppConfig.Current.SecondaryGameExeName);
+            candidates.Add(AppConfig.Current.LauncherExeName);
+
+            foreach (string raw in candidates)
+            {
+                string relative = raw.Replace('/', Path.DirectorySeparatorChar);
+                string full = Path.Combine(ctx.GameDir, relative);
+                if (!File.Exists(full) || !seen.Add(full)) { continue; }
+                targets.Add(new KeyValuePair<string, string>(relative, full));
+            }
+            return targets;
+        }
+    }
+
+    internal static class FileHash
+    {
+        public static string ComputeSha256(string path)
         {
             try
             {
@@ -139,12 +252,9 @@ namespace MDRegUI.ViewModel.Tasks
             foreach (byte b in bytes) { sb.Append(b.ToString("x2", CultureInfo.InvariantCulture)); }
             return sb.ToString();
         }
-
-        private void Info(string text) { TaskReporter.Info(this, text); }
-        private void Warn(string text) { TaskReporter.Warn(this, text); }
     }
 
-    internal enum PeInfectionFindingKind { PariteStructure, KnownVirusSection }
+    internal enum PeInfectionFindingKind { PariteStructure, PariteIatHijack, KnownVirusSection }
 
     internal sealed class PeInfectionFinding
     {
@@ -152,10 +262,65 @@ namespace MDRegUI.ViewModel.Tasks
         public string SectionName;
     }
 
+    internal sealed class PeSection
+    {
+        public string Name;
+        public uint VirtualSize;
+        public uint VirtualAddress;
+        public uint SizeOfRawData;
+        public uint PointerToRawData;
+        public uint Characteristics;
+
+        public long Span { get { return Math.Max(this.VirtualSize, this.SizeOfRawData); } }
+    }
+
     /// <summary>
-    /// 最小 PE32 头解析器（只读、纯静态、全部带边界防护）。
-    /// 只提取感染判定所需的字段：节区表、入口点、校验和。
+    /// 最小 PE32 头解析结果（只读、纯静态、全部带边界防护）。
     /// </summary>
+    internal sealed class PeInfo
+    {
+        public byte[] Data;
+        public ushort NumberOfSections;
+        public uint EntryPointRva;
+        public uint ImageBase;
+        public uint DeclaredChecksum;
+        public uint SizeOfImage;
+        public int ChecksumFieldOffset;
+        public int CoffHeaderOffset;
+        public int OptionalHeaderOffset;
+        public int SectionTableOffset;
+        public uint ImportDirectoryRva;
+        public List<PeSection> Sections;
+        public PeSection LastSection;
+
+        /// <summary>RVA → 文件内 raw offset；RVA 落在节区的纯虚拟区域或越界时返回 -1。</summary>
+        public int RvaToRaw(uint rva)
+        {
+            foreach (PeSection s in this.Sections)
+            {
+                if (rva >= s.VirtualAddress && rva < s.VirtualAddress + (uint)s.Span)
+                {
+                    long delta = rva - s.VirtualAddress;
+                    if (delta >= s.SizeOfRawData) { return -1; } // 纯虚拟区（如 BSS）
+                    long raw = s.PointerToRawData + delta;
+                    if (raw < 0 || raw + 1 > this.Data.Length) { return -1; }
+                    return (int)raw;
+                }
+            }
+            return -1;
+        }
+
+        public PeSection SectionContainingRva(uint rva)
+        {
+            foreach (PeSection s in this.Sections)
+            {
+                if (rva >= s.VirtualAddress && rva < s.VirtualAddress + (uint)s.Span) { return s; }
+            }
+            return null;
+        }
+    }
+
+    /// <summary>PE 解析与感染特征判定。</summary>
     internal static class PeInspector
     {
         /// <summary>常见良性末节名：即使入口点落在此类节区也不视为感染特征。</summary>
@@ -171,20 +336,14 @@ namespace MDRegUI.ViewModel.Tasks
             ".rmnet",   // Win32.Ramnit（追加节区，公开分析一致）
         };
 
-        public static bool Inspect(string path, List<PeInfectionFinding> findings,
-            out uint? declaredChecksum, out uint? actualChecksum)
+        public static PeInfo Parse(byte[] data)
         {
-            declaredChecksum = null;
-            actualChecksum = null;
-
-            byte[] data = File.ReadAllBytes(path);
-
             // ---- DOS 头 ----
-            if (data.Length < 0x40 || data[0] != 0x4D || data[1] != 0x5A) { return false; } // "MZ"
+            if (data.Length < 0x40 || data[0] != 0x4D || data[1] != 0x5A) { return null; } // "MZ"
             int peOffset = BitConverter.ToInt32(data, 0x3C);                                  // e_lfanew
-            if (peOffset < 0 || peOffset + 4 + 20 > data.Length) { return false; }
+            if (peOffset < 0 || peOffset + 4 + 20 > data.Length) { return null; }
             if (data[peOffset] != 0x50 || data[peOffset + 1] != 0x45
-                || data[peOffset + 2] != 0 || data[peOffset + 3] != 0) { return false; }      // "PE\0\0"
+                || data[peOffset + 2] != 0 || data[peOffset + 3] != 0) { return null; }      // "PE\0\0"
 
             // ---- COFF 头（20 字节）----
             int coff = peOffset + 4;
@@ -192,17 +351,20 @@ namespace MDRegUI.ViewModel.Tasks
             ushort sizeOfOptionalHeader = BitConverter.ToUInt16(data, coff + 16);
             int optionalHeader = coff + 20;
             int sectionTable = optionalHeader + sizeOfOptionalHeader;
-            if (numberOfSections == 0 || sectionTable + 40 * numberOfSections > data.Length) { return false; }
+            if (numberOfSections == 0 || sectionTable + 40 * numberOfSections > data.Length) { return null; }
 
-            // ---- Optional 头 ----
-            if (optionalHeader + 2 > data.Length) { return false; }
+            // ---- Optional 头（仅 PE32）----
+            if (optionalHeader + 2 > data.Length) { return null; }
             ushort magic = BitConverter.ToUInt16(data, optionalHeader);
-            if (magic != 0x10B) { return false; } // 仅支持 PE32（RA2/YR 全部为 32 位）
+            if (magic != 0x10B) { return null; } // RA2/YR 全部为 32 位
 
-            // PE32 布局：AddressOfEntryPoint 在 Optional 头 +16；CheckSum 在 +64（PE32/PE32+ 同偏移）
-            if (optionalHeader + 16 + 4 > data.Length || optionalHeader + 64 + 4 > data.Length) { return false; }
+            // PE32 布局：AddressOfEntryPoint +16，ImageBase +28，SizeOfImage +56，CheckSum +64，导入目录 DataDirectory[1]
+            if (optionalHeader + 68 + 4 > data.Length || optionalHeader + 96 + 8 > data.Length) { return null; }
             uint entryPointRva = BitConverter.ToUInt32(data, optionalHeader + 16);
-            declaredChecksum = BitConverter.ToUInt32(data, optionalHeader + 64);
+            uint imageBase = BitConverter.ToUInt32(data, optionalHeader + 28);
+            uint sizeOfImage = BitConverter.ToUInt32(data, optionalHeader + 56);
+            uint declaredChecksum = BitConverter.ToUInt32(data, optionalHeader + 64);
+            uint importDirRva = BitConverter.ToUInt32(data, optionalHeader + 96 + 8);
 
             // ---- 节区表 ----
             var sections = new List<PeSection>(numberOfSections);
@@ -218,18 +380,40 @@ namespace MDRegUI.ViewModel.Tasks
                     VirtualSize = BitConverter.ToUInt32(data, baseOff + 8),
                     VirtualAddress = BitConverter.ToUInt32(data, baseOff + 12),
                     SizeOfRawData = BitConverter.ToUInt32(data, baseOff + 16),
+                    PointerToRawData = BitConverter.ToUInt32(data, baseOff + 20),
+                    Characteristics = BitConverter.ToUInt32(data, baseOff + 36),
                 });
             }
 
-            // ---- 感染特征判定 ----
-            var last = sections[sections.Count - 1];
-            long span = Math.Max(last.VirtualSize, last.SizeOfRawData);
-            bool epInLastSection = entryPointRva != 0
-                && entryPointRva >= last.VirtualAddress
-                && entryPointRva < last.VirtualAddress + span;
+            return new PeInfo
+            {
+                Data = data,
+                NumberOfSections = numberOfSections,
+                EntryPointRva = entryPointRva,
+                ImageBase = imageBase,
+                DeclaredChecksum = declaredChecksum,
+                SizeOfImage = sizeOfImage,
+                ChecksumFieldOffset = optionalHeader + 64,
+                CoffHeaderOffset = coff,
+                OptionalHeaderOffset = optionalHeader,
+                SectionTableOffset = sectionTable,
+                ImportDirectoryRva = importDirRva,
+                Sections = sections,
+                LastSection = sections[sections.Count - 1],
+            };
+        }
 
-            // Win32.Parite/Pinfi：EP 落在追加的末节区，节名 "." + 随机字母（如 .mpg/.heb/.spm-）。
-            // 排除常见良性末节名，降低误报。
+        /// <summary>感染特征判定（只读，不改数据）。</summary>
+        public static List<PeInfectionFinding> FindInfections(PeInfo pe)
+        {
+            var findings = new List<PeInfectionFinding>();
+            PeSection last = pe.LastSection;
+
+            // Win32.Parite/Pinfi：EP 落在追加的末节区，节名 "." + 随机字母。排除常见良性末节名。
+            long span = last.Span;
+            bool epInLastSection = pe.EntryPointRva != 0
+                && pe.EntryPointRva >= last.VirtualAddress
+                && pe.EntryPointRva < last.VirtualAddress + span;
             if (epInLastSection
                 && last.SizeOfRawData > 0
                 && last.Name.StartsWith(".", StringComparison.Ordinal)
@@ -239,25 +423,99 @@ namespace MDRegUI.ViewModel.Tasks
                 findings.Add(new PeInfectionFinding { Kind = PeInfectionFindingKind.PariteStructure, SectionName = last.Name });
             }
 
+            // 导入表劫持：kernel32 前两个 Thunk RVA 指向病毒节区（高置信 Parite 特征）
+            string hijackedSection;
+            if (FindKernel32Hijack(pe, out hijackedSection))
+            {
+                findings.Add(new PeInfectionFinding { Kind = PeInfectionFindingKind.PariteIatHijack, SectionName = hijackedSection });
+            }
+
             // 已知病毒节区名黑名单（精确匹配）
-            foreach (var section in sections)
+            foreach (PeSection section in pe.Sections)
             {
                 if (KnownVirusSectionNames.Contains(section.Name))
                 {
                     findings.Add(new PeInfectionFinding { Kind = PeInfectionFindingKind.KnownVirusSection, SectionName = section.Name });
                 }
             }
+            return findings;
+        }
 
-            // ---- PE 校验和（仅当声明值非零时校验）----
-            if (declaredChecksum.Value != 0)
+        /// <summary>定位 kernel32 导入描述符；未找到返回 -1。</summary>
+        public static int FindKernel32Descriptor(PeInfo pe)
+        {
+            if (pe.ImportDirectoryRva == 0) { return -1; }
+            int raw = pe.RvaToRaw(pe.ImportDirectoryRva);
+            if (raw < 0) { return -1; }
+            byte[] data = pe.Data;
+            // 每个描述符 20 字节：OriginalFirstThunk(0) TimeDateStamp(4) ForwarderChain(8) Name(12) FirstThunk(16)
+            while (raw + 20 <= data.Length)
             {
-                actualChecksum = ComputePeChecksum(data, optionalHeader + 64);
+                uint firstThunk = BitConverter.ToUInt32(data, raw + 16);
+                if (firstThunk == 0) { break; } // 描述符数组以全零项结束
+                uint nameRva = BitConverter.ToUInt32(data, raw + 12);
+                int nameRaw = pe.RvaToRaw(nameRva);
+                if (nameRaw >= 0 && ReadAsciiString(data, nameRaw, 64).Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase))
+                {
+                    return raw;
+                }
+                raw += 20;
             }
-            return true;
+            return -1;
+        }
+
+        /// <summary>
+        /// 检测 kernel32 导入表前两个 Thunk 是否被劫持（RVA 指向 virusSection 所在节区）。
+        /// 来源：360百科 + 52pojie 配置 dump（LoadLibraryA/GetProcAddress 替换原前两个导入）。
+        /// </summary>
+        private static bool FindKernel32Hijack(PeInfo pe, out string virusSectionName)
+        {
+            virusSectionName = null;
+            PeSection last = pe.LastSection;
+            int k32 = FindKernel32Descriptor(pe);
+            if (k32 < 0) { return false; }
+            byte[] data = pe.Data;
+
+            // ILT（OriginalFirstThunk）与 IAT（FirstThunk）在磁盘上都存名字 RVA
+            foreach (uint thunkArrayRva in new uint[] { BitConverter.ToUInt32(data, k32), BitConverter.ToUInt32(data, k32 + 16) })
+            {
+                if (thunkArrayRva == 0) { continue; }
+                int thunkRaw = pe.RvaToRaw(thunkArrayRva);
+                if (thunkRaw < 0 || thunkRaw + 8 > data.Length) { continue; }
+                uint t0 = BitConverter.ToUInt32(data, thunkRaw);
+                uint t1 = BitConverter.ToUInt32(data, thunkRaw + 4);
+                if (InSectionRva(t0, last) && InSectionRva(t1, last))
+                {
+                    virusSectionName = last.Name;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool InSectionRva(uint rva, PeSection s)
+        {
+            return rva != 0 && rva >= s.VirtualAddress && rva < s.VirtualAddress + (uint)s.Span;
+        }
+
+        /// <summary>读取 NUL 结尾的 ASCII 字符串（最多 maxChars 字节）；含不可打印字符返回空串。</summary>
+        public static string ReadAsciiString(byte[] data, int offset, int maxChars)
+        {
+            if (offset < 0 || offset >= data.Length) { return string.Empty; }
+            int end = Math.Min(offset + maxChars, data.Length);
+            var sb = new StringBuilder(maxChars);
+            for (int i = offset; i < end; i++)
+            {
+                byte b = data[i];
+                if (b == 0) { return sb.ToString(); }
+                if (b < 0x20 || b > 0x7E) { return string.Empty; } // 含不可打印字符视为无效
+                sb.Append((char)b);
+            }
+            return string.Empty; // 未在范围内遇到 NUL
         }
 
         /// <summary>标准 PE 校验和算法：16 位字累加折叠，校验和字段本身按 0 参与计算，末尾补文件大小。</summary>
-        private static uint ComputePeChecksum(byte[] data, int checksumFieldOffset)
+        public static uint ComputePeChecksum(byte[] data, int checksumFieldOffset)
         {
             ulong sum = 0;
             int offset = 0;
@@ -276,13 +534,236 @@ namespace MDRegUI.ViewModel.Tasks
             sum += (ulong)data.Length;
             return (uint)sum;
         }
+    }
 
-        private sealed class PeSection
+    internal sealed class DisinfectResult
+    {
+        public bool Success;
+        public string FailureReason = "";
+        public byte[] Data;
+        public uint OepRva;
+        public string RestoredImport1 = "";
+        public string RestoredImport2 = "";
+        public string RemovedSectionName = "";
+        public bool SizeRestored;
+    }
+
+    /// <summary>
+    /// Parite 清除器（52pojie ResidentKiller 源码语义 + 逐项安全闸门 + 写盘前回读验证）。
+    /// 修改全部在内存缓冲进行；任一闸门不过即返回失败，原始数据不被触碰。
+    /// </summary>
+    internal static class PariteDisinfector
+    {
+        public static DisinfectResult Repair(PeInfo pe)
         {
-            public string Name;
-            public uint VirtualSize;
-            public uint VirtualAddress;
-            public uint SizeOfRawData;
+            var result = new DisinfectResult();
+            try
+            {
+                return RepairCore(pe, result);
+            }
+            catch (Exception ex)
+            {
+                result.Success = false;
+                result.FailureReason = "exception: " + ex.Message;
+                return result;
+            }
+        }
+
+        private static DisinfectResult RepairCore(PeInfo pe, DisinfectResult result)
+        {
+            byte[] data = pe.Data;
+            PeSection virus = pe.LastSection;
+
+            // ---- 步骤 1（52pojie 源码语义）：从 EP 起扫描多态解码器，取 key 与数据区 VA ----
+            int epRaw = pe.RvaToRaw(pe.EntryPointRva);
+            if (epRaw < 0) { return Fail(result, "entry point has no raw data"); }
+            int virusRawEnd = (int)Math.Min((long)virus.PointerToRawData + virus.SizeOfRawData, data.Length);
+
+            int keyPos = ScanImm32(data, epRaw, virusRawEnd);
+            if (keyPos < 0 || keyPos + 5 > virusRawEnd) { return Fail(result, "decoder key instruction not found"); }
+            uint key = BitConverter.ToUInt32(data, keyPos + 1);
+
+            int dataVaPos = ScanImm32(data, keyPos + 5, virusRawEnd);
+            if (dataVaPos < 0 || dataVaPos + 5 > virusRawEnd) { return Fail(result, "decoder data-address instruction not found"); }
+            uint dataVa = BitConverter.ToUInt32(data, dataVaPos + 1);
+
+            // 闸门：数据区必须落在病毒节区 VA 范围内（key 取错或变体不符在此被拦截）
+            if (dataVa < pe.ImageBase) { return Fail(result, "decoder data address below ImageBase"); }
+            uint dataRva = dataVa - pe.ImageBase;
+            if (!InSectionRva(dataRva, virus)) { return Fail(result, "decoder data address outside virus section"); }
+            int dataRaw = pe.RvaToRaw(dataRva);
+            if (dataRaw < 0) { return Fail(result, "decoder data address has no raw data"); }
+
+            // ---- 步骤 2：读配置字段（+0x10 OEP / +0x28 imp1 / +0x2C imp2），XOR 解码 ----
+            if (dataRaw + 0x30 > virusRawEnd) { return Fail(result, "config fields beyond virus section raw data"); }
+            uint oep = BitConverter.ToUInt32(data, dataRaw + 0x10) ^ key;
+            uint imp1Va = BitConverter.ToUInt32(data, dataRaw + 0x28) ^ key;
+            uint imp2Va = BitConverter.ToUInt32(data, dataRaw + 0x2C) ^ key;
+
+            // 闸门：OEP 必须落在非病毒节区且有 raw 数据
+            PeSection oepSection = pe.SectionContainingRva(oep);
+            if (oepSection == null || oepSection == virus || oepSection.SizeOfRawData == 0)
+            {
+                return Fail(result, "decoded OEP outside a valid non-virus section");
+            }
+
+            // 闸门：imp1/imp2 必须是节区内可读的 ASCII 导入名（IMAGE_IMPORT_BY_NAME 的 Name）
+            if (imp1Va < pe.ImageBase || imp2Va < pe.ImageBase || imp1Va == imp2Va)
+            {
+                return Fail(result, "decoded import name VAs invalid");
+            }
+            uint imp1Rva = imp1Va - pe.ImageBase;
+            uint imp2Rva = imp2Va - pe.ImageBase;
+            string name1 = ReadImportName(pe, imp1Rva);
+            string name2 = ReadImportName(pe, imp2Rva);
+            if (name1.Length == 0 || name2.Length == 0)
+            {
+                return Fail(result, "decoded import names are not readable ASCII");
+            }
+
+            // ---- 步骤 3：定位 kernel32 描述符并确认前两个 Thunk 被劫持（硬闸门）----
+            int k32 = PeInspector.FindKernel32Descriptor(pe);
+            if (k32 < 0) { return Fail(result, "kernel32 import descriptor not found"); }
+            uint iltRva = BitConverter.ToUInt32(data, k32);
+            uint iatRva = BitConverter.ToUInt32(data, k32 + 16);
+            bool iltHijacked = iltRva != 0 && ThunkArrayHijacked(pe, iltRva);
+            bool iatHijacked = iatRva != 0 && ThunkArrayHijacked(pe, iatRva);
+            if (!iltHijacked && !iatHijacked)
+            {
+                return Fail(result, "kernel32 first two import thunks not hijacked");
+            }
+
+            // ---- 步骤 4：在内存中执行修复（OEP / Thunk / 节头 / SizeOfImage / 截断）----
+            if (iltHijacked) { WriteThunkPair(pe, iltRva, imp1Rva, imp2Rva); }
+            if (iatHijacked) { WriteThunkPair(pe, iatRva, imp1Rva, imp2Rva); }
+
+            WriteUInt32(data, pe.OptionalHeaderOffset + 16, oep);  // AddressOfEntryPoint = OEP
+
+            // 清零病毒节头（40 字节）并减节
+            int virusHeaderOffset = pe.SectionTableOffset + 40 * (pe.NumberOfSections - 1);
+            if (virusHeaderOffset + 40 > data.Length) { return Fail(result, "virus section header out of bounds"); }
+            Array.Clear(data, virusHeaderOffset, 40);
+            WriteUInt16(data, pe.CoffHeaderOffset + 2, (ushort)(pe.NumberOfSections - 1));
+
+            // SizeOfImage 回退到病毒节 VA（病毒节为最后一节；与 CSDN 手工修复值 0x4D000→0x4C000 一致）
+            uint newSizeOfImage = virus.VirtualAddress;
+            if (newSizeOfImage == 0 || newSizeOfImage >= pe.SizeOfImage)
+            {
+                return Fail(result, "SizeOfImage rollback value invalid");
+            }
+            WriteUInt32(data, pe.OptionalHeaderOffset + 56, newSizeOfImage);
+
+            // 截断：仅当病毒节物理上位于文件末尾（其后不可能有 overlay 或其他数据）才恢复原始大小
+            bool sizeRestored = false;
+            if ((long)virus.PointerToRawData + virus.SizeOfRawData == data.Length && virus.PointerToRawData > 0)
+            {
+                Array.Resize(ref data, (int)virus.PointerToRawData);
+                sizeRestored = true;
+            }
+
+            // ---- 步骤 5：写盘前回读验证（失败则不写盘）----
+            PeInfo check = PeInspector.Parse(data);
+            if (check == null) { return Fail(result, "post-fix PE re-parse failed"); }
+            var postFindings = PeInspector.FindInfections(check);
+            if (postFindings.Any(f => f.Kind == PeInfectionFindingKind.PariteStructure
+                                   || f.Kind == PeInfectionFindingKind.PariteIatHijack))
+            {
+                return Fail(result, "post-fix verification still detects Parite signatures");
+            }
+            int k32After = PeInspector.FindKernel32Descriptor(check);
+            if (k32After < 0) { return Fail(result, "post-fix kernel32 descriptor missing"); }
+            string name1After = ReadThunkName(check, BitConverter.ToUInt32(data, k32After), 0);
+            string name2After = ReadThunkName(check, BitConverter.ToUInt32(data, k32After), 1);
+            if (name1After != name1 || name2After != name2)
+            {
+                return Fail(result, "post-fix import names mismatch");
+            }
+
+            result.Success = true;
+            result.Data = data;
+            result.OepRva = oep;
+            result.RestoredImport1 = name1;
+            result.RestoredImport2 = name2;
+            result.RemovedSectionName = virus.Name;
+            result.SizeRestored = sizeRestored;
+            return result;
+        }
+
+        private static DisinfectResult Fail(DisinfectResult result, string reason)
+        {
+            result.Success = false;
+            result.FailureReason = reason;
+            return result;
+        }
+
+        /// <summary>52pojie 源码语义：在 [start,end) 内找第一条 0x68（push imm32）或 (b&0xB0)==0xB0（mov r32,imm32）指令。</summary>
+        private static int ScanImm32(byte[] data, int start, int end)
+        {
+            for (int i = start; i + 5 <= end; i++)
+            {
+                byte b = data[i];
+                if (b == 0x68 || (b & 0xB0) == 0xB0) { return i; }
+            }
+            return -1;
+        }
+
+        private static bool InSectionRva(uint rva, PeSection s)
+        {
+            return rva != 0 && rva >= s.VirtualAddress && rva < s.VirtualAddress + (uint)s.Span;
+        }
+
+        /// <summary>读取 ILT/IAT 数组第 index 项指向的导入名字符串。Thunk 指向 IMAGE_IMPORT_BY_NAME
+        /// 结构（Hint 2 字节 + Name），故 Name 在 entryRva + 2。</summary>
+        private static string ReadThunkName(PeInfo pe, uint thunkArrayRva, int index)
+        {
+            int arrayRaw = pe.RvaToRaw(thunkArrayRva);
+            if (arrayRaw < 0 || arrayRaw + 4 * (index + 1) > pe.Data.Length) { return ""; }
+            uint entryRva = BitConverter.ToUInt32(pe.Data, arrayRaw + 4 * index);
+            if (entryRva < 2) { return ""; }
+            int nameRaw = pe.RvaToRaw(entryRva + 2);
+            if (nameRaw < 0) { return ""; }
+            return PeInspector.ReadAsciiString(pe.Data, nameRaw, 64);
+        }
+
+        /// <summary>检查 Thunk 数组前两项是否均指向病毒节区（劫持确认）。</summary>
+        private static bool ThunkArrayHijacked(PeInfo pe, uint thunkArrayRva)
+        {
+            int arrayRaw = pe.RvaToRaw(thunkArrayRva);
+            if (arrayRaw < 0 || arrayRaw + 8 > pe.Data.Length) { return false; }
+            uint t0 = BitConverter.ToUInt32(pe.Data, arrayRaw);
+            uint t1 = BitConverter.ToUInt32(pe.Data, arrayRaw + 4);
+            return InSectionRva(t0, pe.LastSection) && InSectionRva(t1, pe.LastSection);
+        }
+
+        /// <summary>把 ILT/IAT 数组前两项回填为原导入名 RVA（Hint 结构前移 2 字节，52pojie 源码 imp-2 语义）。</summary>
+        private static void WriteThunkPair(PeInfo pe, uint thunkArrayRva, uint imp1Rva, uint imp2Rva)
+        {
+            int arrayRaw = pe.RvaToRaw(thunkArrayRva);
+            if (arrayRaw < 0 || arrayRaw + 8 > pe.Data.Length) { throw new InvalidOperationException("thunk array out of bounds"); }
+            WriteUInt32(pe.Data, arrayRaw, imp1Rva - 2);
+            WriteUInt32(pe.Data, arrayRaw + 4, imp2Rva - 2);
+        }
+
+        /// <summary>读取导入名字符串（Name RVA 处的 NUL 结尾 ASCII）。</summary>
+        private static string ReadImportName(PeInfo pe, uint nameRva)
+        {
+            int raw = pe.RvaToRaw(nameRva);
+            if (raw < 0) { return ""; }
+            return PeInspector.ReadAsciiString(pe.Data, raw, 64);
+        }
+
+        private static void WriteUInt32(byte[] data, int offset, uint value)
+        {
+            data[offset] = (byte)value;
+            data[offset + 1] = (byte)(value >> 8);
+            data[offset + 2] = (byte)(value >> 16);
+            data[offset + 3] = (byte)(value >> 24);
+        }
+
+        private static void WriteUInt16(byte[] data, int offset, ushort value)
+        {
+            data[offset] = (byte)value;
+            data[offset + 1] = (byte)(value >> 8);
         }
     }
 }

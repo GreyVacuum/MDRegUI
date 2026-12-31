@@ -109,7 +109,7 @@ namespace MDRegUI.Config
                     "Tasks", new List<string>
                     {
                         "BasicInfo", "RuntimeComponent", "EncodingCheck", "PathCheck", "QRes", "FalsePositive",
-                        "InfectedExeCheck",
+                        "InfectedExeCheck", "DisinfectParite",
                         "SpeakerNum", "NetworkInterface", "DirectXRuntime",
                         "Ra2Reg", "CompatibilitySetting", "ForegroundLockTimeout", "DDrawDLL", "ProcessMitigation",
                         "FirewallSetting", "XboxGameBar",

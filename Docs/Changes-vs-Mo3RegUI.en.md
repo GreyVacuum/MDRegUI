@@ -150,6 +150,23 @@ A 50-pass matrix (10 build/project, 15 concurrency/state, 15 correctness/data sa
 | 49 | Firewall rule deletion counted as "restored" regardless of exit code, over-reporting success | Only count `restored++` when `exitCode==0` |
 | 50 | `App.xaml.cs` caught `AbandonedMutexException` — dead code (`Mutex` constructors never throw it) with a misleading comment | Removed the try/catch; rewrote the comment to match real semantics (the OS reclaims mutexes of dead processes; `createdNew=false` only means another instance is running) |
 | 51 | **New feature**: infected-file check task `InfectedExeCheck` (read-only diagnostic; absent upstream) | See the "Infected file check" section below; adds cfg keys `InfectedExeCheck` ([Tasks]) and `InfectedExeKnownGoodHashes` ([TaskParams]) |
+| 52 | **New feature**: Parite disinfection task `DisinfectParite` (modifying, cfg-default-off; absent upstream) | See the "Parite disinfection" section below |
+
+### Parite disinfection (DisinfectParite, modifying, default off)
+
+The "deliberately not implemented" conclusion above was updated after new material surfaced: the 52pojie thread "Worm.Parite.Residented detailed analysis + dedicated-killer src" (author Azure[LCG], 2010) publishes the complete killer source, and its core-DLL sample (`cft3B18.tmp`, 2001-10-11) shares the same hash as TeamT5's published IoC — two independent sources analyzed the same variant, and the thread's decoded config dump matches the source offsets field by field. The repair is therefore implemented to that source's exact semantics:
+
+- **key** = operand of the first `imm32` instruction (`0x68` or `(b&0xB0)==0xB0`) in the polymorphic decoder at the entry point; **data** = operand of the second such instruction (virus data-area VA)
+- **oep** = `*(data+0x10) ^ key`; **imp1/imp2** = `(*(data+0x28/0x2C) ^ key) - ImageBase`
+- kernel32's first two import thunks are restored to `imp1-2` / `imp2-2` (2-byte Hint precedes IMAGE_IMPORT_BY_NAME)
+- EP=OEP; virus section header zeroed; `NumberOfSections--`; `SizeOfImage` rolled back to the virus section VA (more precise than the source's hardcoded `-0x1000`, matching the CSDN manual-fix value); original file size restored only when the virus section is physically last
+- `.rdata` attributes are left untouched (original values not published; harmless at runtime)
+
+**Safety gates (any failure → refuse, file untouched)**: decoded data area must lie inside the virus section VA range; OEP must land in a non-virus section with raw data; imp1/imp2 must decode to readable ASCII import names; kernel32's first two thunks must be confirmed hijacked; the entire repair happens in an in-memory buffer and is **re-verified before write** (re-parse the PE, infection signatures must be gone, import names must match the recovered values); a BackupStore snapshot is mandatory before writing (revertible from the restore dialog).
+
+**Empirical verification** (sandbox-synthesized samples, algorithm mirrored line by line): a PE with kernel32 imports was infected per the Parite layout (`.mpg` trailing section + polymorphic decoder stub + XOR config + ILT/IAT hijack) → after disinfection the **OEP, import names and file size were recovered byte-exactly**; two negative cases (corrupted import-name field, data area outside the virus section) were correctly refused by the gates. Known boundary: a single-bit corruption of the OEP field still lands inside the original section and is undetectable by structural gates — mitigated by snapshot rollback and the "please test-launch the game" hint.
+
+**Scope limitation (honest disclosure)**: this algorithm targets the 52pojie/TeamT5 same-source variant (single-layer simple XOR). TeamT5's blog additionally describes a variant whose OEP is decoded via four XOR rounds driven by `sub_40232C` inside the DLL, with the key computation unpublished — such files are refused by the gates with a "structure does not match the supported repairable variant" message; they are never touched blindly.
 
 ### Infected file check (InfectedExeCheck, read-only)
 
@@ -161,7 +178,7 @@ All detection signatures come from public sources with multi-source agreement; n
 - **Known-good SHA256 whitelist**: entries recorded in cfg `InfectedExeKnownGoodHashes` report "verified clean" on match.
 - **Benign section-name whitelist** (`.text`/`.rdata`/`.reloc` etc.) reduces Parite-heuristic false positives.
 
-**Automatic disinfection is deliberately not implemented**: three key steps of the Parite repair algorithm are undocumented — (1) the polymorphic decoder at the entry point mutates per sample with no public parsing algorithm; (2) the 16-byte key computation for the OEP decode (`sub_40232C` in TeamT5's analysis) is unpublished; (3) where the original names of the injected `LoadLibraryA`/`GetProcAddress` imports are stored for restoration is unpublished. A byte-level implementation would be guesswork, violating this project's no-guesswork hard rule. The task therefore only reports "suspected infection" with verification guidance (compare against a trusted SHA256 / full antivirus scan); it never modifies any file and never claims "disinfected".
+**Decision evolution on automatic disinfection**: the initial assessment (based on TeamT5's blog only) found three key steps undocumented — (1) the polymorphic decoder at the entry point mutates per sample with no public parsing algorithm; (2) the 16-byte key computation for the OEP decode (`sub_40232C` in TeamT5's analysis) is unpublished; (3) where the original import names are stored for restoration is unpublished — so only detection shipped at first. Later research uncovered the complete disinfection source published on 52pojie (see #52), which resolved (1) and (3); the disinfection task landed with full structural gates. This detection task itself remains strictly read-only: it reports "suspected infection" with verification guidance (compare against a trusted SHA256 / full antivirus scan).
 
 Verification: on 40 official .NET Framework 4.0 reference assemblies the checksum algorithm matched the official declared values 40/40 with zero false positives; a synthesized "simulated Parite infection" PE (entry point in a `.mpg` trailing section) was detected on the spot.
 

@@ -32,7 +32,7 @@ edits to adapt the tool — **no source code changes required**.
 | `CnCDDrawDllName` / `CnCDDrawIniName` | Renderer deployment & RemoveZoneIdentifier | None |
 | `ClientVolumeDefault` | ClientVolume rewrite value when invalid (0–1) | None |
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg InstallPath targets | None |
-| `VulnerableAvExes` | FalsePositive / InfectedExeCheck file list (`;`-separated, empty items filtered) | None |
+| `VulnerableAvExes` | FalsePositive / InfectedExeCheck / DisinfectParite file list (`;`-separated, empty items filtered; the latter two append the game/launcher exes to the scan) | None |
 | `InfectedExeKnownGoodHashes` | InfectedExeCheck known-good hash whitelist (`name=SHA256`, `;`-separated, hash must be 64 hex chars) | Empty |
 | `RetentionRuns` | Restore dialog batch cleanup on startup & after runs | None |
 | Any unknown key | — | **Warned in log** |
@@ -65,6 +65,7 @@ PathCheck=true
 QRes=true
 FalsePositive=true
 InfectedExeCheck=true
+DisinfectParite=false
 SpeakerNum=true
 NetworkInterface=false
 DirectXRuntime=false

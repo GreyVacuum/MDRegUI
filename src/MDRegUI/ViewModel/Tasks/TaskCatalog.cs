@@ -29,6 +29,7 @@ namespace MDRegUI.ViewModel.Tasks
             new TaskDefinition { Id="QRes",                 DescriptionKey="Task_QRes",                 Group=TaskGroup.Diagnostics, Modifies=false, Create=() => new QResTask() },
             new TaskDefinition { Id="FalsePositive",        DescriptionKey="Task_FalsePositive",        Group=TaskGroup.Diagnostics, Modifies=false, Create=() => new FalsePositiveTask() },
             new TaskDefinition { Id="InfectedExeCheck",     DescriptionKey="Task_InfectedExeCheck",     Group=TaskGroup.Diagnostics, Modifies=false, Create=() => new InfectedExeCheckTask() },
+            new TaskDefinition { Id="DisinfectParite",      DescriptionKey="Task_DisinfectParite",      Group=TaskGroup.Diagnostics, Modifies=true,  ModifyBadgeKey="BadgeFile", Create=() => new DisinfectPariteTask() },
             new TaskDefinition { Id="SpeakerNum",           DescriptionKey="Task_SpeakerNum",           Group=TaskGroup.Diagnostics, Modifies=false, Create=() => new SpeakerNumTask() },
             new TaskDefinition { Id="NetworkInterface",     DescriptionKey="Task_NetworkInterface",     Group=TaskGroup.Diagnostics, Modifies=false, Create=() => new NetworkInterfaceTask() },
             new TaskDefinition { Id="DirectXRuntime",       DescriptionKey="Task_DirectXRuntime",       Group=TaskGroup.Diagnostics, Modifies=false, Create=() => new DirectXRuntimeTask() },

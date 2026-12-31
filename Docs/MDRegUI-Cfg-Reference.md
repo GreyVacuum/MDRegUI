@@ -28,7 +28,7 @@
 | `CnCDDrawDllName` / `CnCDDrawIniName` | 渲染器部署与 RemoveZoneIdentifier | 无 |
 | `ClientVolumeDefault` | ClientVolume 值无效时重写为该值（0–1） | 无 |
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg 的 InstallPath 目标 | 无 |
-| `VulnerableAvExes` | FalsePositive / InfectedExeCheck 文件列表（`;` 分隔，空项会被过滤） | 无 |
+| `VulnerableAvExes` | FalsePositive / InfectedExeCheck / DisinfectParite 文件列表（`;` 分隔，空项会被过滤；后两个任务会追加游戏主程序/启动器一并扫描） | 无 |
 | `InfectedExeKnownGoodHashes` | InfectedExeCheck 已知干净哈希白名单（`文件名=SHA256`，`;` 分隔，哈希须 64 位十六进制） | 空 |
 | `RetentionRuns` | 还原对话框在启动及每次执行后的批次清理 | 无 |
 | 任何未知键 | — | **在日志中告警** |
@@ -61,6 +61,7 @@ PathCheck=true
 QRes=true
 FalsePositive=true
 InfectedExeCheck=true
+DisinfectParite=false
 SpeakerNum=true
 NetworkInterface=false
 DirectXRuntime=false
