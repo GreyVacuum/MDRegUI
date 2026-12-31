@@ -102,6 +102,7 @@ namespace MDRegUI.ViewModel.Tasks
     {
         private readonly List<TaskInstance> tasks;
         private int waitCount;
+        private int startedWorkers;
         private List<BackgroundWorker> workers;
         public event EventHandler<TaskMessageEventArgs> ReportMessage;   // sender = ITask
         public event EventHandler<TaskCompletedEventArgs> TaskCompleted;
@@ -199,6 +200,7 @@ namespace MDRegUI.ViewModel.Tasks
                 {
                     Interlocked.Increment(ref this.waitCount);
                     worker.RunWorkerAsync();
+                    Interlocked.Increment(ref this.startedWorkers);
                 }
                 catch (Exception ex)
                 {
@@ -215,8 +217,10 @@ namespace MDRegUI.ViewModel.Tasks
                 }
             }
 
-            // 极端情况下（线程创建全部失败）没有 worker 会触发完成事件，主动收尾防止界面卡在运行态。
-            if (this.WaitCount == 0)
+            // 只有当没有任何 worker 成功启动时才需要尾部兜底收尾。
+            // 若有 worker 已成功启动并极速完成（WaitCount 归零），完成事件已由该 worker 触发过；
+            // 此处再触发会让 CompleteRun 执行两次（重复"完成"消息、重复日志落盘与保留策略）。
+            if (this.startedWorkers == 0)
             {
                 var done = this.TaskCompleted;
                 if (done != null) { done(this, new TaskCompletedEventArgs { TaskInstance = null }); }

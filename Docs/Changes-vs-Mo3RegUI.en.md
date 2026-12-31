@@ -143,8 +143,14 @@ A 50-pass matrix (10 build/project, 15 concurrency/state, 15 correctness/data sa
 | 42 | Compile-time constant branch produced `warning CS0162: Unreachable code` | Simplified `CompatibilitySettingTask` list construction; full net40/C#7.3 compile is clean with zero errors and warnings |
 | 43 | Clicking Run with no tasks checked did nothing silently, looking like a broken button | Show an explicit "Please select at least one task" prompt (new tri-language `NoTaskSelected` key) |
 | 44 | In `/silent` mode with all cfg task defaults false, `Run()` returned without ever toggling `IsRunning`, so the process never exited | Check `IsRunning` immediately after `Run()` and call `Shutdown()` if no batch started |
+| 45 | **(Round 2, introduced by a prior fix)** `TaskManager`'s tail fallback could fire `TaskCompleted` a second time when a worker finished extremely fast, running `CompleteRun` twice (duplicate completion message, duplicated log save and retention) | Track `startedWorkers`; fire the tail fallback only when zero workers started; add an `IsRunning` reentry gate in `CompleteRun` |
+| 46 | `RestoreService.OpenKey` / `BackupStore.OpenKey` leaked the baseKey handle from `OpenBaseKey` on every HKLM call (one leak per registry item scanned by the restore dialog) | Dispose baseKey via `using` (HKCU static key excepted; child keys hold independent handles) |
+| 47 | Firewall rule-existence check relied on the English netsh output `"No rules match"` — localized output on Chinese systems made the check always wrong, corrupting `EXISTS` records and restore decisions | Locale-independent check: `exitCode==0` and output contains the table's dashed separator `---` (always present when a rule matches) |
+| 48 | The restore dialog ran `Restore` synchronously on the UI thread (per-item netsh, up to 60 s each), freezing the window for minutes | Moved to a `BackgroundWorker`: buttons disabled + wait cursor + `Closing` cancelled while running; result shown and list refreshed back on the UI thread |
+| 49 | Firewall rule deletion counted as "restored" regardless of exit code, over-reporting success | Only count `restored++` when `exitCode==0` |
+| 50 | `App.xaml.cs` caught `AbandonedMutexException` — dead code (`Mutex` constructors never throw it) with a misleading comment | Removed the try/catch; rewrote the comment to match real semantics (the OS reclaims mutexes of dead processes; `createdNew=false` only means another instance is running) |
 
-See the per-pass verification matrix in [`Docs/Audit-50-Passes.md`](Audit-50-Passes.md).
+See the per-pass verification matrix in [`Docs/Audit-50-Passes.md`](Audit-50-Passes.md) and [`Docs/Audit-Round2-56-Checks.md`](Audit-Round2-56-Checks.md) (round 2: 50-pass matrix plus one dedicated regression check per discovered bug — 56/56 PASS).
 
 ## License Notice
 

@@ -128,17 +128,18 @@ namespace MDRegUI.Backup
         // ------------------------------------------------------------------
         private static RegistryKey OpenKey(string hive, string keyPath, bool writable)
         {
-            if (hive == "HKLM32")
+            if (hive == "HKCU")
             {
-                return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32)
-                    .OpenSubKey(keyPath, writable);
+                return Registry.CurrentUser.OpenSubKey(keyPath, writable);
             }
-            if (hive == "HKLM")
+
+            // HKLM/HKLM32：baseKey 必须释放（子键持独立句柄，不受影响），
+            // 否则并行任务每快照一个 HKLM 值就泄漏一个根键句柄。
+            RegistryView view = hive == "HKLM32" ? RegistryView.Registry32 : RegistryView.Default;
+            using (RegistryKey baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
             {
-                return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Default)
-                    .OpenSubKey(keyPath, writable);
+                return baseKey.OpenSubKey(keyPath, writable);
             }
-            return Registry.CurrentUser.OpenSubKey(keyPath, writable);
         }
 
         private static string EncodeRegistryValue(object value, RegistryValueKind kind)

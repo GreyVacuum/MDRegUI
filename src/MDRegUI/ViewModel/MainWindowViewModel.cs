@@ -243,6 +243,9 @@ namespace MDRegUI.ViewModel
 
         private void CompleteRun()
         {
+            // 防重入闸：完成事件只能触发一次收尾（IsRunning 已被首个完成路径置 false，
+            // 后续任何迟到的 TaskCompleted / 尾部兜底触发都会在此被拦截）。
+            if (!this.IsRunning) { return; }
             this.IsRunning = false;
 
             // 备份清单落盘 + 保留策略（失败不阻断勾选记忆与日志落盘）

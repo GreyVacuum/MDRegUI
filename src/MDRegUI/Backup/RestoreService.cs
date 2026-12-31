@@ -214,11 +214,12 @@ namespace MDRegUI.Backup
                             continue;
                         }
                         if (!IsSafeNetshRuleName(item.Target)) { continue; }
-                        // 原本不存在 → 还原=删除工具加的规则
+                        // 原本不存在 → 还原=删除工具加的规则；仅删除成功才计入"已还原"
+                        int exitCode;
                         ConsoleCommandManager.RunConsoleCommand("cmd.exe",
                             "/c \"chcp 65001 > NUL && netsh advfirewall firewall delete rule name=\\\"" + item.Target + "\\\"\"",
-                            out _, out _, out _);
-                        restored++;
+                            out exitCode, out _, out _);
+                        if (exitCode == 0) { restored++; }
                     }
                 }
                 catch (Exception)
@@ -262,16 +263,19 @@ namespace MDRegUI.Backup
             // - 只读（CheckIdentical 一致性判定）必须用 OpenSubKey，键不存在时返回 null，
             //   绝不创建——否则光是打开还原界面就会凭空新建注册表项，污染系统。
             // - 可写（Restore 回写原值）用 CreateSubKey，以便键被删后仍能重建还原。
-            // 旧实现无论读写都 CreateSubKey，是"备份/还原行为无法理解"的根因之一。
-            RegistryKey baseKey;
-            if (hive == "HKLM32")
-                baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
-            else if (hive == "HKLM")
-                baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Default);
-            else
-                baseKey = Registry.CurrentUser;
+            if (hive == "HKCU")
+            {
+                return writable ? Registry.CurrentUser.CreateSubKey(keyPath) : Registry.CurrentUser.OpenSubKey(keyPath, false);
+            }
 
-            return writable ? baseKey.CreateSubKey(keyPath) : baseKey.OpenSubKey(keyPath, false);
+            // HKLM/HKLM32：OpenBaseKey 返回的 baseKey 必须释放，否则还原对话框
+            // 每检测一个注册表项就泄漏一个根键句柄（还原列表可能含几十项）。
+            // OpenSubKey/CreateSubKey 返回的子键持有独立安全句柄，baseKey 释放不影响其使用。
+            RegistryView view = hive == "HKLM32" ? RegistryView.Registry32 : RegistryView.Default;
+            using (RegistryKey baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view))
+            {
+                return writable ? baseKey.CreateSubKey(keyPath) : baseKey.OpenSubKey(keyPath, false);
+            }
         }
 
         private static void SetRegistryValue(RegistryKey key, string name, string text, string kindText)
@@ -313,7 +317,9 @@ namespace MDRegUI.Backup
             ConsoleCommandManager.RunConsoleCommand("cmd.exe",
                 "/c \"chcp 65001 > NUL && netsh advfirewall firewall show rule name=\\\"" + ruleName + "\\\"\"",
                 out exitCode, out stdOut, out stdErr);
-            return exitCode == 0 && stdOut.IndexOf("No rules match", StringComparison.OrdinalIgnoreCase) < 0;
+            // 与系统区域设置无关的判定（详见 RegistryTasks.RuleExists 同源注释）：
+            // 匹配时输出含表格虚线分隔行；无匹配仅输出本地化提示文本。
+            return exitCode == 0 && stdOut != null && stdOut.IndexOf("---", StringComparison.Ordinal) >= 0;
         }
 
         private static bool FilesEqual(string a, string b)

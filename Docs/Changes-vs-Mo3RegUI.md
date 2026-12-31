@@ -131,8 +131,14 @@
 | 42 | 编译期常量分支导致 `warning CS0162: Unreachable code` | 简化 `CompatibilitySettingTask` 列表构造，net40/C#7.3 全量编译零错误零警告 |
 | 43 | 未勾选任何任务时点「执行」静默无反应，玩家误以为按钮失效 | 明确提示「请先勾选至少一项任务」（三语新键 `NoTaskSelected`） |
 | 44 | `/silent` 模式下若 cfg 默认勾选为空，`Run()` 直接返回而不触发 `IsRunning` 变化，进程永不退出 | 订阅后主动检查 `IsRunning`，未启动则立即 `Shutdown()` |
+| 45 | **（第二轮发现，修复引入）** `TaskManager` 尾部兜底收尾在 worker 极速完成时再次触发 `TaskCompleted`，`CompleteRun` 执行两次（重复「完成」消息、重复日志落盘与保留策略） | 记录 `startedWorkers` 计数，仅当 0 个 worker 成功启动才尾部收尾；`CompleteRun` 增加 `IsRunning` 防重入闸 |
+| 46 | `RestoreService.OpenKey` / `BackupStore.OpenKey` 对 HKLM 每次调用泄漏 `OpenBaseKey` 返回的 baseKey 句柄（还原对话框每检测一个注册表项泄漏一次） | `using` 释放 baseKey（HKCU 静态键除外；子键持独立句柄不受影响） |
+| 47 | 防火墙规则存在性判定依赖英文 netsh 输出 `"No rules match"`——中文系统输出本地化文本，判定恒错，备份 `EXISTS` 记录与还原决策全错 | 改为区域设置无关判定：`exitCode==0` 且输出含表格虚线分隔行 `---`（规则匹配时必有） |
+| 48 | 还原对话框在 UI 线程同步执行 `Restore`（逐项 netsh，每项最长 60 秒），窗口假死数分钟 | 移入 `BackgroundWorker`：执行期禁用全部按钮 + Wait 光标 + `Closing` 阻止关窗，完成后回 UI 线程弹结果并刷新 |
+| 49 | 还原删除防火墙规则不看 exitCode 即计入「已还原」，删除失败虚报成功 | 仅 `exitCode==0` 才 `restored++` |
+| 50 | `App.xaml.cs` 捕获 `AbandonedMutexException` 属死代码（`Mutex` 构造函数不抛该异常），注释误导维护者 | 移除 try/catch，按真实语义重写注释（崩溃残留互斥体由 OS 回收，`createdNew=false` 仅表示另一实例运行中） |
 
-完整逐轮核验记录见 [`Docs/Audit-50-Passes.md`](Audit-50-Passes.md)。
+完整逐轮核验记录见 [`Docs/Audit-50-Passes.md`](Audit-50-Passes.md) 与 [`Docs/Audit-Round2-56-Checks.md`](Audit-Round2-56-Checks.md)（第二轮：50 轮总矩阵 + 每个 bug 一条专项回归检查，56/56 PASS）。
 
 ## 许可证声明
 

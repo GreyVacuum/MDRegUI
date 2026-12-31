@@ -39,18 +39,13 @@ namespace MDRegUI
 
             string basePath = AppDomain.CurrentDomain.SetupInformation.ApplicationBase;
 
-            // P5：单实例互斥。名称由路径的确定性哈希生成；上一次进程崩溃留下的废弃互斥体
-            // 会抛 AbandonedMutexException，此时当前线程已获得所有权，应正常启动而非崩溃。
+            // P5：单实例互斥。名称由路径的确定性哈希生成。
+            // 注：Mutex 构造函数不会抛 AbandonedMutexException（废弃互斥体只在 WaitOne 时抛出）；
+            // 崩溃残留的互斥体在进程死亡后已被操作系统回收，此处构造必然 createdNew=true，
+            // createdNew=false 仅表示另一实例仍在运行——两种情况均无需 try/catch。
             bool createdNew;
             string mutexName = "MDRegUI_SingleInstance_" + GetPathToken(basePath);
-            try
-            {
-                singleInstanceMutex = new Mutex(true, mutexName, out createdNew);
-            }
-            catch (AbandonedMutexException)
-            {
-                createdNew = true;
-            }
+            singleInstanceMutex = new Mutex(true, mutexName, out createdNew);
             if (!createdNew)
             {
                 MessageBox.Show(Strings.T("SingleInstance"), "MDRegUI", MessageBoxButton.OK, MessageBoxImage.Information);

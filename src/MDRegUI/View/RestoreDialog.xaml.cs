@@ -112,6 +112,7 @@ namespace MDRegUI.View
 
         private readonly List<BatchViewModel> batches = new List<BatchViewModel>();
         private readonly string basePath;
+        private bool isRestoring;
 
         /// <summary>Show 已完成一次 LoadItems（含逐项 netsh 检测），直接复用，避免重复扫描。</summary>
         private RestoreDialog(string basePath, List<RestoreItem> items)
@@ -120,6 +121,8 @@ namespace MDRegUI.View
             InitializeComponent();
             this.ApplyLanguage();
             this.RebuildBatches(items);
+            // 还原执行期间禁止关窗（后台 worker 仍在写注册表/文件/防火墙）。
+            this.Closing += (s, e) => { if (this.isRestoring) { e.Cancel = true; } };
         }
 
         public static void Show(Window owner, string basePath)
@@ -197,15 +200,54 @@ namespace MDRegUI.View
 
         private void BtnRun_Click(object sender, RoutedEventArgs e)
         {
+            if (this.isRestoring) { return; }
             var selected = this.AllItems().Where(i => i.Selected && i.CanRestore).Select(i => i.Item).ToList();
             if (selected.Count == 0) { this.DialogResult = false; return; }
 
-            int restored = RestoreService.Restore(selected, this.basePath);
-            MessageBox.Show(this, Strings.F("RestoreDoneMsg", restored), Strings.T("RestoreDoneTitle"),
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            // 还原可能逐项调用 netsh（每项受 60 秒超时保护），在 UI 线程同步执行会令窗口假死；
+            // 移入后台 worker 执行，期间禁用全部按钮并阻止关窗，完成后回 UI 线程弹结果并刷新。
+            this.isRestoring = true;
+            this.SetUiEnabled(false);
+            this.Cursor = System.Windows.Input.Cursors.Wait;
 
-            // 刷新各项状态（包含还原自身产生的撤销快照批次）
-            this.RebuildBatches(RestoreService.LoadItems(this.basePath));
+            string basePath = this.basePath;
+            var worker = new System.ComponentModel.BackgroundWorker();
+            worker.DoWork += (s, e2) =>
+            {
+                int restored = RestoreService.Restore(selected, basePath);
+                var items = RestoreService.LoadItems(basePath);
+                e2.Result = new System.Tuple<int, List<RestoreItem>>(restored, items);
+            };
+            worker.RunWorkerCompleted += (s, e2) =>
+            {
+                this.isRestoring = false;
+                this.Cursor = System.Windows.Input.Cursors.Arrow;
+                this.SetUiEnabled(true);
+
+                var result = e2.Result as System.Tuple<int, List<RestoreItem>>;
+                if (e2.Error != null)
+                {
+                    MessageBox.Show(this, Strings.F("TaskManager_ExecutionFailed", e2.Error.Message),
+                        Strings.T("RestoreDoneTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                else if (result != null)
+                {
+                    MessageBox.Show(this, Strings.F("RestoreDoneMsg", result.Item1),
+                        Strings.T("RestoreDoneTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+
+                // 刷新各项状态（包含还原自身产生的撤销快照批次）
+                if (result != null) { this.RebuildBatches(result.Item2); }
+            };
+            worker.RunWorkerAsync();
+        }
+
+        private void SetUiEnabled(bool enabled)
+        {
+            this.BtnRun.IsEnabled = enabled;
+            this.BtnSelectAll.IsEnabled = enabled;
+            this.BtnDiffOnly.IsEnabled = enabled;
+            this.BtnCancel.IsEnabled = enabled;
         }
 
         private void BtnCancel_Click(object sender, RoutedEventArgs e)

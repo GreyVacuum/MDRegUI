@@ -360,7 +360,10 @@ namespace MDRegUI.ViewModel.Tasks
             ConsoleCommandManager.RunConsoleCommand("cmd.exe",
                 "/c \"chcp 65001 > NUL && netsh advfirewall firewall show rule name=\\\"" + ruleName + "\\\"\"",
                 out exitCode, out stdOut, out stdErr);
-            return exitCode == 0 && stdOut.IndexOf("No rules match", StringComparison.OrdinalIgnoreCase) < 0;
+            // 与系统区域设置无关的判定：规则匹配时 netsh 输出含表格虚线分隔行；
+            // 无匹配时只输出本地化提示（英文 "No rules match..."、中文
+            // "没有与指定标准相匹配的规则"——依赖英文字符串在中文系统上必然误判）。
+            return exitCode == 0 && stdOut != null && stdOut.IndexOf("---", StringComparison.Ordinal) >= 0;
         }
 
         private static string GetExePathHashHex32(string path)
