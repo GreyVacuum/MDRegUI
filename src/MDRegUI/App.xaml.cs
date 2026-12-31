@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using MDRegUI.Config;
@@ -38,9 +39,18 @@ namespace MDRegUI
 
             string basePath = AppDomain.CurrentDomain.SetupInformation.ApplicationBase;
 
-            // P5：单实例互斥
+            // P5：单实例互斥。名称由路径的确定性哈希生成；上一次进程崩溃留下的废弃互斥体
+            // 会抛 AbandonedMutexException，此时当前线程已获得所有权，应正常启动而非崩溃。
             bool createdNew;
-            singleInstanceMutex = new Mutex(true, "MDRegUI_SingleInstance_" + basePath.GetHashCode().ToString("x8"), out createdNew);
+            string mutexName = "MDRegUI_SingleInstance_" + GetPathToken(basePath);
+            try
+            {
+                singleInstanceMutex = new Mutex(true, mutexName, out createdNew);
+            }
+            catch (AbandonedMutexException)
+            {
+                createdNew = true;
+            }
             if (!createdNew)
             {
                 MessageBox.Show(Strings.T("SingleInstance"), "MDRegUI", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -91,6 +101,18 @@ namespace MDRegUI
             }
         }
 
+        /// <summary>路径的确定性 token：避免 string.GetHashCode 跨 CLR 版本差异，且不含路径非法字符。</summary>
+        private static string GetPathToken(string path)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(path.ToLowerInvariant()));
+                var sb = new StringBuilder();
+                for (int i = 0; i < 8; i++) { sb.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture)); }
+                return sb.ToString();
+            }
+        }
+
         private static bool ContainsSilent(string[] args)
         {
             foreach (string a in args)
@@ -122,6 +144,12 @@ namespace MDRegUI
             };
             vm.PropertyChanged += onProp;
             vm.Run();
+            // 若 cfg 默认勾选为空，Run() 会直接返回而不触发 IsRunning 变化，须主动退出避免进程挂起
+            if (!vm.IsRunning)
+            {
+                vm.PropertyChanged -= onProp;
+                Current.Shutdown();
+            }
         }
 
         /// <summary>游戏目录校验：任一必需 exe 存在即通过。</summary>

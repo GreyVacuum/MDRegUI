@@ -113,9 +113,9 @@ namespace MDRegUI.ViewModel.Tasks
         public override string TaskId { get { return "CompatibilitySetting"; } }
         public override string DescriptionKey { get { return "Task_CompatibilitySetting"; } }
 
-        // 与上游一致：RUNASADMIN 开关由编译期常量固定为 true（本工具需管理员权限写入）
+        // 与上游一致：RUNASADMIN 开关由编译期常量固定为 true（本工具需管理员权限写入）；
+        // 启动器同样设为 HIGHDPIAWARE（LauncherExeDpiUnaware = false）。
         private const bool ExeRunAsAdmin = true;
-        private const bool LauncherExeDpiUnaware = false;
 
         public override void DoWork(TaskContext ctx)
         {
@@ -124,16 +124,9 @@ namespace MDRegUI.ViewModel.Tasks
             {
                 Path.Combine(gameDir, AppConfig.Current.GameExeName),
                 Path.Combine(gameDir, AppConfig.Current.SecondaryGameExeName),
+                Path.Combine(gameDir, AppConfig.Current.LauncherExeName),
             };
-            var dpiUnawareExePath = new System.Collections.Generic.List<string> { };
-            if (LauncherExeDpiUnaware)
-            {
-                dpiUnawareExePath.Add(Path.Combine(gameDir, AppConfig.Current.LauncherExeName));
-            }
-            else
-            {
-                dpiAwareExePath.Add(Path.Combine(gameDir, AppConfig.Current.LauncherExeName));
-            }
+            var dpiUnawareExePath = new System.Collections.Generic.List<string>();
 
             // 备份：快照各 exe 的兼容性标记
             foreach (string exePath in dpiAwareExePath)
@@ -167,9 +160,10 @@ namespace MDRegUI.ViewModel.Tasks
         public override void DoWork(TaskContext ctx)
         {
             using (var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default))
-            using (var key = hkcu.OpenSubKey(@"Control Panel\Desktop", true))
+            using (var key = hkcu.CreateSubKey(@"Control Panel\Desktop"))
             {
-                object val = key == null ? null : key.GetValue("ForegroundLockTimeout");
+                if (key == null) { throw new InvalidOperationException("Cannot open HKCU\\Control Panel\\Desktop for writing."); }
+                object val = key.GetValue("ForegroundLockTimeout");
                 int valDword = val == null ? 0 : Convert.ToInt32(val, CultureInfo.InvariantCulture);
                 int valDefault = AppConfig.Current.ForegroundLockTimeoutMs; // 默认 0x30D40，与上游一致
                 if (valDword >= valDefault)
@@ -213,6 +207,7 @@ namespace MDRegUI.ViewModel.Tasks
 
             using (var registryKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager", true))
             {
+                if (registryKey == null) { throw new InvalidOperationException("Cannot open HKLM Session Manager key for writing."); }
                 const string keyName = "ExcludeFromKnownDlls";
                 object exclusiveDlls = registryKey.GetValue(keyName);
                 if (exclusiveDlls == null)

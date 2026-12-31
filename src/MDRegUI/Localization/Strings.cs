@@ -15,7 +15,7 @@ namespace MDRegUI.Localization
         public const string SimplifiedChinese = "zh-Hans";
         public const string TraditionalChinese = "zh-Hant";
 
-        private static Dictionary<string, string> current;
+        private static volatile Dictionary<string, string> current;
 
         public static string CurrentLanguage { get; private set; }
 
@@ -94,6 +94,7 @@ namespace MDRegUI.Localization
             { "BackupSummary", "Backup: {0} original state(s) snapshotted to Backup\\{1}" },
             { "LogAutoSaved", "Log auto-saved: Logs\\{0}" },
             { "ConfirmTitle", "Confirm execution" },
+            { "NoTaskSelected", "Please select at least one task before running." },
             { "ConfirmIntro", "{0} task(s) selected, of which {1} will modify your computer:" },
             { "ConfirmBtnRun", "Confirm & run" },
             { "ConfirmBtnBack", "Back to change selection" },
@@ -257,6 +258,7 @@ namespace MDRegUI.Localization
             { "BackupSummary", "备份：{0} 项原始状态已快照至 Backup\\{1}" },
             { "LogAutoSaved", "日志已自动保存：Logs\\{0}" },
             { "ConfirmTitle", "确认执行" },
+            { "NoTaskSelected", "请先勾选至少一项任务，再点击执行。" },
             { "ConfirmIntro", "已勾选 {0} 项，其中 {1} 项将修改你的电脑：" },
             { "ConfirmBtnRun", "确认执行" },
             { "ConfirmBtnBack", "返回修改勾选" },
@@ -416,6 +418,7 @@ namespace MDRegUI.Localization
             { "BackupSummary", "備份：{0} 項原始狀態已快照至 Backup\\{1}" },
             { "LogAutoSaved", "日誌已自動儲存：Logs\\{0}" },
             { "ConfirmTitle", "確認執行" },
+            { "NoTaskSelected", "請先勾選至少一項工作，再點擊執行。" },
             { "ConfirmIntro", "已勾選 {0} 項，其中 {1} 項將修改你的電腦：" },
             { "ConfirmBtnRun", "確認執行" },
             { "ConfirmBtnBack", "返回修改勾選" },

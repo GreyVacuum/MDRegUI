@@ -19,8 +19,10 @@ namespace MDRegUI.Localization
 
         public static void Apply(string theme)
         {
-            var uri = theme == Light ? LightUri : DarkUri;
-            Current = theme == Light ? Light : Dark;
+            string target = theme == Light ? Light : Dark;
+            if (Current == target) { return; }
+            var uri = target == Light ? LightUri : DarkUri;
+            Current = target;
 
             var dictionaries = Application.Current.Resources.MergedDictionaries;
             for (int i = dictionaries.Count - 1; i >= 0; i--)

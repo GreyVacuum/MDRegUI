@@ -12,8 +12,8 @@ namespace MDRegUI.Infrastructure
     /// </summary>
     public static class Locks
     {
-        public static object GameConfigIni = new object();
-        public static object CnCDDrawDeployment = new object();
+        public static readonly object GameConfigIni = new object();
+        public static readonly object CnCDDrawDeployment = new object();
 
         private static readonly List<string> CnCDDrawDeploymentFileNames = new List<string>
         {

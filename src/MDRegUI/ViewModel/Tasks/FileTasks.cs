@@ -23,10 +23,12 @@ namespace MDRegUI.ViewModel.Tasks
         public override void DoWork(TaskContext ctx)
         {
             string iniPath = Path.Combine(ctx.GameDir, AppConfig.Current.GameConfigIniName);
-            ctx.Backup.SnapshotFile(this.TaskId, iniPath, Strings.T("Backup_Desc_ClientIni"));
 
+            // 快照与读改写必须在同一临界区内：否则并行任务可能在别人写回后才拍快照，
+            // 导致还原时丢失"修改前"的原始文件内容。
             lock (Locks.GameConfigIni)
             {
+                ctx.Backup.SnapshotFile(this.TaskId, iniPath, Strings.T("Backup_Desc_ClientIni"));
                 IniHelper.EditIniFile(iniPath, ini =>
                 {
                     string username = ini["MultiPlayer", "Handle"];
@@ -89,7 +91,6 @@ namespace MDRegUI.ViewModel.Tasks
         public override void DoWork(TaskContext ctx)
         {
             string iniPath = Path.Combine(ctx.GameDir, AppConfig.Current.GameConfigIniName);
-            ctx.Backup.SnapshotFile(this.TaskId, iniPath, Strings.T("Backup_Desc_ClientIni"));
 
             var hostResolution = ScreenResolution.GetDesktopScreenResolution();
             TaskReporter.Info(this, Strings.F("ResolutionTask_DesktopResolution", hostResolution.Width, hostResolution.Height));
@@ -98,16 +99,15 @@ namespace MDRegUI.ViewModel.Tasks
             var maxResolution = new ScreenResolution(AppConfig.Current.MaxGameResolution);
             var fallbackResolutionIfTooLarge = new ScreenResolution(AppConfig.Current.FallbackGameResolution);
 
-            ScreenResolution finalResolution;
-            {
-                // 与上游一致：maxResolution.Fits(hostResolution) = 上限能否容纳桌面。
-                // 能容纳（桌面 ≤ 1920x1200）→ 用桌面原生分辨率；否则回退 1920x1080。
-                // 注意方向不可写反：host.Fits(max) 含义相反，会把超大分辨率写进游戏或误回退。
-                finalResolution = maxResolution.Fits(hostResolution) ? hostResolution : fallbackResolutionIfTooLarge;
-            }
+            // 与上游一致：maxResolution.Fits(hostResolution) = 上限能否容纳桌面。
+            // 能容纳（桌面 ≤ 1920x1200）→ 用桌面原生分辨率；否则回退 1920x1080。
+            // 注意方向不可写反：host.Fits(max) 含义相反，会把超大分辨率写进游戏或误回退。
+            ScreenResolution finalResolution = maxResolution.Fits(hostResolution) ? hostResolution : fallbackResolutionIfTooLarge;
 
+            // 快照与读改写必须在同一临界区内，保证备份反映"本次改动前"的真实内容。
             lock (Locks.GameConfigIni)
             {
+                ctx.Backup.SnapshotFile(this.TaskId, iniPath, Strings.T("Backup_Desc_ClientIni"));
                 IniHelper.EditIniFile(iniPath, ini =>
                 {
                     ini.SetValue("Video", "ScreenWidth", finalResolution.Width.ToString(CultureInfo.InvariantCulture));
@@ -134,15 +134,16 @@ namespace MDRegUI.ViewModel.Tasks
                 string cncIniPath = Path.Combine(gameDir, "Resources", AppConfig.Current.CnCDDrawIniName);
                 string gameIniPath = Path.Combine(gameDir, AppConfig.Current.GameConfigIniName);
 
-                // 备份：源头 INI（singlecpu 修改）+ 目标 ddraw.dll/ini + 客户端 INI
-                ctx.Backup.SnapshotFile(this.TaskId, cncIniPath, Strings.T("Backup_Desc_ClientIni"));
-                ctx.Backup.SnapshotFile(this.TaskId, Path.Combine(gameDir, "ddraw.dll"), Strings.T("Backup_Desc_GameFile"));
-                ctx.Backup.SnapshotFile(this.TaskId, Path.Combine(gameDir, "ddraw.ini"), Strings.T("Backup_Desc_GameFile"));
-                ctx.Backup.SnapshotFile(this.TaskId, gameIniPath, Strings.T("Backup_Desc_ClientIni"));
-
-                // 与上游一致：singlecpu=false 支持多核
+                // 与上游一致：singlecpu=false 支持多核；部署 ddraw.dll / ddraw.ini 到游戏目录。
+                // 快照 + 编辑 + 部署全在 CnCDDrawDeployment 临界区内，与 RemoveZoneIdentifierTask
+                // 对同一批文件的处理严格互斥，避免快照时机错位或 ADS/部署互相覆盖。
+                bool success = true;
                 lock (Locks.CnCDDrawDeployment)
                 {
+                    ctx.Backup.SnapshotFile(this.TaskId, cncIniPath, Strings.T("Backup_Desc_ClientIni"));
+                    ctx.Backup.SnapshotFile(this.TaskId, Path.Combine(gameDir, "ddraw.dll"), Strings.T("Backup_Desc_GameFile"));
+                    ctx.Backup.SnapshotFile(this.TaskId, Path.Combine(gameDir, "ddraw.ini"), Strings.T("Backup_Desc_GameFile"));
+
                     bool singleCpuNeedsFix = true;
                     IniHelper.ReadIniFile(cncIniPath, ini =>
                     {
@@ -157,17 +158,12 @@ namespace MDRegUI.ViewModel.Tasks
                             ini.SetValue("ddraw", "singlecpu", "false");
                         });
                     }
-                }
 
-                // 与上游一致：部署 ddraw.dll / ddraw.ini 到游戏目录
-                bool success = true;
-                try
-                {
-                    string destDDrawDllPath = Path.Combine(gameDir, "ddraw.dll");
-                    string destDDrawIniPath = Path.Combine(gameDir, "ddraw.ini");
-
-                    lock (Locks.CnCDDrawDeployment)
+                    try
                     {
+                        string destDDrawDllPath = Path.Combine(gameDir, "ddraw.dll");
+                        string destDDrawIniPath = Path.Combine(gameDir, "ddraw.ini");
+
                         var destDDrawDllFile = new FileInfo(destDDrawDllPath);
                         var destDDrawIniFile = new FileInfo(destDDrawIniPath);
 
@@ -177,17 +173,18 @@ namespace MDRegUI.ViewModel.Tasks
                         File.Copy(Path.Combine(gameDir, "Resources", AppConfig.Current.CnCDDrawDllName), destDDrawDllPath, true);
                         File.Copy(Path.Combine(gameDir, "Resources", AppConfig.Current.CnCDDrawIniName), destDDrawIniPath, true);
                     }
-                }
-                catch (Exception ex)
-                {
-                    TaskReporter.Warn(this, Strings.F("RendererTask_DeploymentError", ex.Message));
-                    success = false;
+                    catch (Exception ex)
+                    {
+                        TaskReporter.Warn(this, Strings.F("RendererTask_DeploymentError", ex.Message));
+                        success = false;
+                    }
                 }
 
                 if (success)
                 {
                     lock (Locks.GameConfigIni)
                     {
+                        ctx.Backup.SnapshotFile(this.TaskId, gameIniPath, Strings.T("Backup_Desc_ClientIni"));
                         IniHelper.EditIniFile(gameIniPath, ini =>
                         {
                             ini.SetValue("Compatibility", "Renderer", "CnC_DDraw");
@@ -212,10 +209,10 @@ namespace MDRegUI.ViewModel.Tasks
         public override void DoWork(TaskContext ctx)
         {
             string iniPath = Path.Combine(ctx.GameDir, AppConfig.Current.GameConfigIniName);
-            ctx.Backup.SnapshotFile(this.TaskId, iniPath, Strings.T("Backup_Desc_ClientIni"));
 
             lock (Locks.GameConfigIni)
             {
+                ctx.Backup.SnapshotFile(this.TaskId, iniPath, Strings.T("Backup_Desc_ClientIni"));
                 IniHelper.EditIniFile(iniPath, ini =>
                 {
                     string raw = ini["Audio", "ClientVolume"];
@@ -352,6 +349,17 @@ namespace MDRegUI.ViewModel.Tasks
 
                 foreach (string subDirectory in subDirectories)
                 {
+                    // 跳过 junction / symlink 等重解析点目录：否则目录自引用会导致
+                    // 无限入队、工作线程永不结束且内存持续增长。
+                    try
+                    {
+                        if ((File.GetAttributes(subDirectory) & FileAttributes.ReparsePoint) != 0) { continue; }
+                    }
+                    catch (Exception ex)
+                    {
+                        failedDirectories.Add(subDirectory + ": " + ex.Message);
+                        continue;
+                    }
                     pendingDirectories.Enqueue(subDirectory);
                 }
             }

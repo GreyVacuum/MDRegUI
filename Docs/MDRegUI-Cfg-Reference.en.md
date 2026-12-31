@@ -109,3 +109,7 @@ RetentionRuns=0
   state first, so restore itself is undoable.
 - **Attribution keys** hide UI elements only. GPLv3 requires the LICENSE file and
   `Docs/Changes-vs-Mo3RegUI.md` to ship with any distribution regardless.
+- **Validation**: unknown sections/keys, unrecognized booleans and out-of-range
+  numbers (`ForegroundLockTimeoutMs <= 0`, `ClientVolumeDefault` outside 0..1,
+  `RetentionRuns < 0`, invalid resolutions) produce a warning in the log and keep
+  the built-in default instead of failing silently.

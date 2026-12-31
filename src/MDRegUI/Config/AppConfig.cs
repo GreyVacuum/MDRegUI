@@ -143,16 +143,16 @@ namespace MDRegUI.Config
                             case "gameexename": GameExeName = v; break;
                             case "secondarygameexename": SecondaryGameExeName = v; break;
                             case "gameconfigininame": GameConfigIniName = v; break;
-                            case "requireblowfishregistration": RequireBlowfishRegistration = ParseBool(v, RequireBlowfishRegistration); break;
-                            case "checknonasciiusername": CheckNonAsciiUsername = ParseBool(v, CheckNonAsciiUsername); break;
+                            case "requireblowfishregistration": RequireBlowfishRegistration = ParseBoolWarn(v, RequireBlowfishRegistration, key, section); break;
+                            case "checknonasciiusername": CheckNonAsciiUsername = ParseBoolWarn(v, CheckNonAsciiUsername, key, section); break;
                             case "firewallruleprefix": FirewallRulePrefix = v; break;
-                            case "showsourceproject": ShowSourceProject = ParseBool(v, ShowSourceProject); break;
-                            case "showauthor": ShowAuthor = ParseBool(v, ShowAuthor); break;
-                            case "showgithublink": ShowGitHubLink = ParseBool(v, ShowGitHubLink); break;
+                            case "showsourceproject": ShowSourceProject = ParseBoolWarn(v, ShowSourceProject, key, section); break;
+                            case "showauthor": ShowAuthor = ParseBoolWarn(v, ShowAuthor, key, section); break;
+                            case "showgithublink": ShowGitHubLink = ParseBoolWarn(v, ShowGitHubLink, key, section); break;
                         }
                         break;
                     case "tasks":
-                        TaskDefaults[key] = ParseBool(v, true);
+                        TaskDefaults[key] = ParseBoolWarn(v, true, key, section);
                         break;
                     case "taskparams":
                         switch (key.ToLowerInvariant())
@@ -165,10 +165,19 @@ namespace MDRegUI.Config
                                 if (ScreenResolution.TryParse(v, out _)) { FallbackGameResolution = v; }
                                 else { Warnings.Add(string.Format("Invalid FallbackGameResolution '{0}'; default kept.", v)); }
                                 break;
-                            case "foregroundlocktimeoutms": ForegroundLockTimeoutMs = ParseInt(v, ForegroundLockTimeoutMs); break;
+                            case "foregroundlocktimeoutms":
+                                int timeout;
+                                if (int.TryParse(v, out timeout) && timeout > 0) { ForegroundLockTimeoutMs = timeout; }
+                                else { Warnings.Add(string.Format("Invalid ForegroundLockTimeoutMs '{0}' (must be > 0); default kept.", v)); }
+                                break;
                             case "cncddrawdllname": CnCDDrawDllName = v; break;
                             case "cncddrawininame": CnCDDrawIniName = v; break;
-                            case "clientvolumedefault": ClientVolumeDefault = ParseDouble(v, ClientVolumeDefault); break;
+                            case "clientvolumedefault":
+                                double volume;
+                                if (double.TryParse(v, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out volume)
+                                    && volume >= 0 && volume <= 1) { ClientVolumeDefault = volume; }
+                                else { Warnings.Add(string.Format("Invalid ClientVolumeDefault '{0}' (must be 0..1); default kept.", v)); }
+                                break;
                             case "ra2installpathexe": Ra2InstallPathExe = v; break;
                             case "yrinstallpathexe": YrInstallPathExe = v; break;
                             case "vulnerableavexes":
@@ -178,7 +187,12 @@ namespace MDRegUI.Config
                         }
                         break;
                     case "backup":
-                        if (key.Equals("RetentionRuns", StringComparison.OrdinalIgnoreCase)) { RetentionRuns = ParseInt(v, 0); }
+                        if (key.Equals("RetentionRuns", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int retention;
+                            if (int.TryParse(v, out retention) && retention >= 0) { RetentionRuns = retention; }
+                            else { Warnings.Add(string.Format("Invalid RetentionRuns '{0}' (must be >= 0); default kept.", v)); }
+                        }
                         break;
                 }
             }
@@ -188,23 +202,15 @@ namespace MDRegUI.Config
             }
         }
 
-        private static bool ParseBool(string v, bool fallback)
+        private bool ParseBoolWarn(string v, bool fallback, string key, string section)
         {
             bool b;
             if (bool.TryParse(v, out b)) { return b; }
             if (v == "1") { return true; }
             if (v == "0") { return false; }
+            // 不静默忽略无法识别的布尔值，与未知键的告警策略一致
+            this.Warnings.Add(string.Format("Invalid boolean '{0}' for '{1}' in [{2}]; default kept.", v, key, section));
             return fallback;
-        }
-
-        private static int ParseInt(string v, int fallback)
-        {
-            int i; return int.TryParse(v, out i) ? i : fallback;
-        }
-
-        private static double ParseDouble(string v, double fallback)
-        {
-            double d; return double.TryParse(v, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out d) ? d : fallback;
         }
 
         public bool GetTaskDefault(string taskId)

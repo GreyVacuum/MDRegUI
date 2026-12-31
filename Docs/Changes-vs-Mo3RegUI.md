@@ -102,6 +102,38 @@
 | 20 | 「全选」按钮把所有项设为选中，包括"已一致·无需还原"项，使其显示灰色勾选造成误解（虽执行时会二次过滤不会误还原） | `BtnSelectAll_Click` 增加 `CanRestore` 过滤，只勾选可还原项 |
 | 21 | 批次头显示裸时间戳（`Header=BatchName`），字符串表已定义三语 `RestoreBatchHeader`（"运行 {0} — 共 {1} 项修改"）却从未使用 | 保留 `Header` 作分组 key（不破坏分组匹配），新增 `DisplayHeader` 用 `RestoreBatchHeader` 格式化显示，XAML 绑定改指 `DisplayHeader` |
 
+### 第 11 轮：50 轮全量审查与并行状态机加固（2026-12-31）
+
+按 50 轮审查矩阵（工程一致性 10 轮 + 并行线程与状态机 15 轮 + 功能/数据安全 15 轮 + 本地化/界面 8 轮 + 文档/编译回归 2 轮）逐项核验，并针对并发与状态闭环追加修复 23 项：
+
+| # | 问题 | 修复 |
+|---|------|------|
+| 22 | 多个并行任务先后修改同一客户端 INI，但 `SnapshotFile` 在锁外执行：后一任务可能在前一任务写回后才拍快照，还原时按清单正序回写会把早期改动重新带回来 | 所有客户端 INI 快照与读改写移入同一个 `Locks.GameConfigIni` 临界区；`RestoreService.Restore` 改为**按清单逆序**执行（撤销栈语义），并支持只还原其中一项 |
+| 23 | `RendererTask` 的 ddraw 快照在 `Locks.CnCDDrawDeployment` 之外，与 `RemoveZoneIdentifierTask` 并行交叉 | 快照 + `singlecpu` 编辑 + 部署合并进同一 `CnCDDrawDeployment` 临界区 |
+| 24 | `ConsoleCommandManager` 无超时且未释放 Process：netsh/powershell 挂起会永久占住 BackgroundWorker，`IsRunning` 卡死 | 默认 60 秒超时、超时 `taskkill /T /F` 清理进程树、`finally` 释放句柄，异步输出读取加锁 |
+| 25 | `TaskManager.WaitCount` 非原子；完成事件若被消息 handler 异常阻断则 `CompleteRun` 永不触发；worker 启动失败不回滚；转发器不退订 | `Interlocked` + `Thread.VolatileRead`；`TaskCompleted` 放 `finally` 必达；启动失败回滚并在零 worker 时主动收尾；`finally` 退订转发器 |
+| 26 | `MainWindowViewModel.Run()` 中 `BackupStore.StartNew` / `RunAsync` 抛异常时 `IsRunning` 永久为真，按钮/还原/静默模式全锁死 | 启动阶段 try/catch 回滚 `IsRunning`、落盘已有清单并输出 Critical 日志；静默模式可正常退出 |
+| 27 | `CompleteRun`/`SaveLog`/`AutoSaveLog` 异常被静默吞或中断后续收尾 | 备份收尾、日志落盘各自隔离，失败以 Warning/Error 明确提示 |
+| 28 | `Strings.current` 非 volatile，且任务执行中可切换语言，导致日志语言撕裂 | 字段改 `volatile`，执行中禁用语言下拉框 |
+| 29 | 单实例 Mutex 名称依赖 `string.GetHashCode()` 且未处理 `AbandonedMutexException`（崩溃后重启会直接失败） | 改用路径 SHA256 前 8 字节的确定性命名，并捕获废弃互斥异常视为已获所有权 |
+| 30 | `RemoveZoneIdentifierTask` 目录遍历无重解析点防护，junction 自引用可导致无限入队、工作线程挂死 | 跳过 `FileAttributes.ReparsePoint` 目录并记录访问失败项 |
+| 31 | 全局锁对象可被外部重新赋值 | `Locks.GameConfigIni` / `CnCDDrawDeployment` 改 `readonly` |
+| 32 | 还原对话框单项勾选不更新「执行还原（N 项）」；`Show` 与构造函数重复 `LoadItems`（双倍 netsh 扫描） | 勾选变化实时同步计数；`Show` 单次加载结果直接传入，统一 `RebuildBatches` |
+| 33 | 同秒内连续启动两个备份批次会覆盖目录，且 `ListBatches` 的 `????????-??????` 模式识别不到后缀 | 目录冲突追加 `-2/-3`；批次列表改用 `^\d{8}-\d{6}(-\d+)?$` 正则兼容新旧批次 |
+| 34 | 备份文件丢失时仍计入「已还原」，误导使用者 | 仅在备份文件实际存在且回写成功时计数 |
+| 35 | 手工编辑的 manifest 可造成备份目录穿越或 cmd/netsh 命令注入 | `ResolveBackupFile` 拒绝 `..` 与绝对路径；`IsSafeNetshRuleName` 拒绝 `"` `%` `&` `\|` `<` `>` `^` |
+| 36 | `ForegroundLockTimeoutTask` / `DDrawDLLTask` 在注册表键不存在时解引用 null | 前者用 `CreateSubKey` 并判空，后者显式判空抛明确错误 |
+| 37 | cfg 中越界数值与非法布尔值静默回退默认 | `ForegroundLockTimeoutMs > 0`、`ClientVolumeDefault 0..1`、`RetentionRuns >= 0` 均校验并记警告；非法布尔亦记警告 |
+| 38 | 配置警告标题在 UI 日志中重复显示 N+1 次 | 移除空正文标题项；分组标题由 Markdown 输出自动生成 |
+| 39 | 导出日志首行 `Strings.T("AppTitle")` 键不存在，实际输出字面量 `# AppTitle` | 改为三语已定义的 `AppNameFull` |
+| 40 | 执行中切换语言会把标题栏重置丢掉「剩余 N 项」；配置警告加入后保存日志按钮未刷新 CanExecute | 统一 `UpdateTitle()`；消息加入时 `CommandManager.InvalidateRequerySuggested()` |
+| 41 | 重复应用相同主题导致资源字典反复卸载/重载 | `ThemeManager.Apply` 同主题短路 |
+| 42 | 编译期常量分支导致 `warning CS0162: Unreachable code` | 简化 `CompatibilitySettingTask` 列表构造，net40/C#7.3 全量编译零错误零警告 |
+| 43 | 未勾选任何任务时点「执行」静默无反应，玩家误以为按钮失效 | 明确提示「请先勾选至少一项任务」（三语新键 `NoTaskSelected`） |
+| 44 | `/silent` 模式下若 cfg 默认勾选为空，`Run()` 直接返回而不触发 `IsRunning` 变化，进程永不退出 | 订阅后主动检查 `IsRunning`，未启动则立即 `Shutdown()` |
+
+完整逐轮核验记录见 [`Docs/Audit-50-Passes.md`](Audit-50-Passes.md)。
+
 ## 许可证声明
 
 本程序为自由软件：你可以根据自由软件基金会发布的 GNU 通用公共许可证条款（许可证第 3 版，或你选择的任何更新版本）重新分发和 / 或修改它。本程序的发布出于实用目的，但**不作任何担保**；亦不暗含对适销性或特定用途适用性的担保。详情请参阅 GNU 通用公共许可证。

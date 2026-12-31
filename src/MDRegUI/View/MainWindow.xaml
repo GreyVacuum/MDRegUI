@@ -52,6 +52,7 @@
                                 Style="{DynamicResource ThemedButton}"
                                 Click="BtnTheme_Click" />
                         <ComboBox x:Name="CmbLanguage" Width="110" Height="24"
+                                  IsEnabled="{Binding IsRunning, Converter={StaticResource InverseBoolConverter}}"
                                   SelectionChanged="CmbLanguage_SelectionChanged" />
                     </StackPanel>
                     <TextBlock x:Name="LblAuthor" FontSize="10"

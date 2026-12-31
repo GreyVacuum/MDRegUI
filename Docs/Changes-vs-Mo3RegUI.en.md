@@ -114,6 +114,38 @@ A layout & functional review of the Restore Backup dialog found and fixed 4 item
 | 20 | The "Select all" button selected every item including "already identical / no restore needed" ones, showing a greyed check that misleads (execution still filtered them out) | `BtnSelectAll_Click` now filters by `CanRestore`, selecting only restorable items |
 | 21 | The batch header showed a raw timestamp (`Header=BatchName`); the three-language `RestoreBatchHeader` ("Run {0} — {1} change(s)") was defined but never used | Kept `Header` as the grouping key (preserving group matching), added `DisplayHeader` formatted via `RestoreBatchHeader`, and pointed the XAML binding at `DisplayHeader` |
 
+### Round 11: 50-Pass Full Audit & Parallel State-Machine Hardening (2026-12-31)
+
+A 50-pass matrix (10 build/project, 15 concurrency/state, 15 correctness/data safety, 8 localization/UI, 2 docs/compile regression) was executed. 23 additional fixes landed:
+
+| # | Issue | Fix |
+|---|-------|-----|
+| 22 | Parallel tasks edited the same client INI while `SnapshotFile` ran outside the lock: a later task could snapshot after an earlier task wrote back, so restoring in manifest order reintroduced earlier changes | Moved all client INI snapshots inside `Locks.GameConfigIni` together with the read-modify-write; `RestoreService.Restore` now walks the selection in **reverse order** (undo-stack semantics) and supports restoring a subset |
+| 23 | `RendererTask` snapshotted ddraw files outside `Locks.CnCDDrawDeployment`, racing `RemoveZoneIdentifierTask` | Merged snapshot + `singlecpu` edit + deployment into one `CnCDDrawDeployment` critical section |
+| 24 | `ConsoleCommandManager` had no timeout and never disposed `Process`: a hung netsh/powershell blocked the BackgroundWorker forever and left `IsRunning` stuck | Added a 60 s timeout, `taskkill /T /F` process-tree cleanup, `finally` disposal and locked async output collection |
+| 25 | `TaskManager.WaitCount` was non-atomic; an exception in a message handler could skip `TaskCompleted` so `CompleteRun` never ran; worker start failures did not roll back; message forwarders were never unsubscribed | `Interlocked` + `Thread.VolatileRead`; `TaskCompleted` in `finally`; start-failure rollback with empty-batch finalization; forwarder unsubscribed in `finally` |
+| 26 | An exception during `MainWindowViewModel.Run()` startup (`BackupStore.StartNew` / `RunAsync`) left `IsRunning` permanently true, locking out Run, Restore and `/silent` exit | Wrapped startup in try/catch, rolled back `IsRunning`, saved any created manifest and logged a Critical message |
+| 27 | `CompleteRun` / `SaveLog` / `AutoSaveLog` swallowed exceptions or aborted remaining finalization | Isolated backup finalization, UI state memory and log writing; surfaced failures as Warning/Error |
+| 28 | `Strings.current` was non-volatile and language could be switched during execution, tearing message languages | Made the field `volatile` and disabled the language combo while running |
+| 29 | Single-instance mutex name relied on `string.GetHashCode()` and `AbandonedMutexException` crashed restart after a prior crash | Deterministic SHA256-derived path token; abandoned mutex treated as owned |
+| 30 | `RemoveZoneIdentifierTask` directory walk had no reparse-point guard; a self-referencing junction caused unbounded queueing and worker hang | Skips `FileAttributes.ReparsePoint` directories and records access failures |
+| 31 | Global lock objects could be reassigned | `Locks.GameConfigIni` / `CnCDDrawDeployment` made `readonly` |
+| 32 | Checking a single item in the Restore dialog did not update the "Restore (N items)" button; `Show` and the constructor both called `LoadItems` (double netsh scan) | Live count updates on item selection; `Show` passes its loaded list into a single `RebuildBatches` |
+| 33 | Two batches started within the same second overwrote each other; `ListBatches` pattern `????????-??????` ignored suffixes | Collision suffix `-2/-3` in `StartNew`; regex `^\d{8}-\d{6}(-\d+)?$` in `ListBatches` |
+| 34 | A missing backup file was still counted as "restored" | Only count when the backup file exists and the write succeeds |
+| 35 | Hand-edited manifests could traverse outside the backup directory or inject cmd/netsh arguments | `ResolveBackupFile` rejects `..` and rooted paths; `IsSafeNetshRuleName` rejects `"`, `%`, `&`, `\|`, `<`, `>`, `^` |
+| 36 | `ForegroundLockTimeoutTask` / `DDrawDLLTask` dereferenced null if the registry key was missing | `CreateSubKey` + null guard in the former; explicit null guard with clear error in the latter |
+| 37 | Out-of-range numbers and invalid booleans in cfg silently fell back to defaults | Range checks (`ForegroundLockTimeoutMs > 0`, `ClientVolumeDefault 0..1`, `RetentionRuns >= 0`) and warnings for invalid booleans |
+| 38 | The configuration warning header appeared N+1 times in the UI log | Removed the empty-body header entry; the Markdown exporter still emits one group heading |
+| 39 | Exported log's first line called `Strings.T("AppTitle")`, a nonexistent key, emitting a literal `# AppTitle` | Switched to the defined `AppNameFull` key |
+| 40 | Switching language during execution reset the window title, losing "remaining N tasks"; Save Log button CanExecute was stale after config warnings | Unified `UpdateTitle()`; `CommandManager.InvalidateRequerySuggested()` on message insertion |
+| 41 | Re-applying the same theme repeatedly reloaded resource dictionaries | Short-circuit in `ThemeManager.Apply` |
+| 42 | Compile-time constant branch produced `warning CS0162: Unreachable code` | Simplified `CompatibilitySettingTask` list construction; full net40/C#7.3 compile is clean with zero errors and warnings |
+| 43 | Clicking Run with no tasks checked did nothing silently, looking like a broken button | Show an explicit "Please select at least one task" prompt (new tri-language `NoTaskSelected` key) |
+| 44 | In `/silent` mode with all cfg task defaults false, `Run()` returned without ever toggling `IsRunning`, so the process never exited | Check `IsRunning` immediately after `Run()` and call `Shutdown()` if no batch started |
+
+See the per-pass verification matrix in [`Docs/Audit-50-Passes.md`](Audit-50-Passes.md).
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

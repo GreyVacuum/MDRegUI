@@ -110,17 +110,34 @@ namespace MDRegUI.View
             }
         }
 
-        private readonly List<BatchViewModel> batches;
+        private readonly List<BatchViewModel> batches = new List<BatchViewModel>();
         private readonly string basePath;
 
-        public RestoreDialog(string basePath)
+        /// <summary>Show 已完成一次 LoadItems（含逐项 netsh 检测），直接复用，避免重复扫描。</summary>
+        private RestoreDialog(string basePath, List<RestoreItem> items)
         {
             this.basePath = basePath;
             InitializeComponent();
             this.ApplyLanguage();
+            this.RebuildBatches(items);
+        }
 
-            this.batches = new List<BatchViewModel>();
-            foreach (var item in RestoreService.LoadItems(basePath))
+        public static void Show(Window owner, string basePath)
+        {
+            var items = RestoreService.LoadItems(basePath);
+            if (items.Count == 0)
+            {
+                MessageBox.Show(owner, Strings.T("RestoreNoneMsg"), Strings.T("RestoreNoneTitle"),
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            new RestoreDialog(basePath, items) { Owner = owner }.ShowDialog();
+        }
+
+        private void RebuildBatches(List<RestoreItem> items)
+        {
+            this.batches.Clear();
+            foreach (var item in items)
             {
                 var vm = new RestoreItemViewModel { Item = item, Selected = !item.IsIdentical };
                 var batch = this.batches.FirstOrDefault(b => b.Header == item.BatchName);
@@ -134,22 +151,19 @@ namespace MDRegUI.View
 
             foreach (var b in this.batches)
             {
-                foreach (var i in b.Items) { i.PropertyChanged += (s, e) => { b.OnPropertyChanged("AllChecked"); }; }
+                foreach (var i in b.Items)
+                {
+                    // 单项勾选变化必须同步批次头全选框与"执行还原（N 项）"按钮计数
+                    i.PropertyChanged += (s, e) =>
+                    {
+                        b.OnPropertyChanged("AllChecked");
+                        this.UpdateRestoreCount();
+                    };
+                }
             }
+            this.LstBatches.ItemsSource = null;
             this.LstBatches.ItemsSource = this.batches;
             this.UpdateRestoreCount();
-        }
-
-        public static void Show(Window owner, string basePath)
-        {
-            var items = RestoreService.LoadItems(basePath);
-            if (items.Count == 0)
-            {
-                MessageBox.Show(owner, Strings.T("RestoreNoneMsg"), Strings.T("RestoreNoneTitle"),
-                    MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            new RestoreDialog(basePath) { Owner = owner }.ShowDialog();
         }
 
         private void ApplyLanguage()
@@ -190,31 +204,8 @@ namespace MDRegUI.View
             MessageBox.Show(this, Strings.F("RestoreDoneMsg", restored), Strings.T("RestoreDoneTitle"),
                 MessageBoxButton.OK, MessageBoxImage.Information);
 
-            // 刷新各项状态
-            var vmByItem = new Dictionary<RestoreItem, RestoreItemViewModel>();
-            foreach (var b in this.batches) { foreach (var v in b.Items) { vmByItem[v.Item] = v; } }
-            var fresh = new List<RestoreItem>(RestoreService.LoadItems(this.basePath));
-            this.batches.Clear();
-            foreach (var item in fresh)
-            {
-                var batch = this.batches.FirstOrDefault(x => x.Header == item.BatchName);
-                if (batch == null)
-                {
-                    batch = new BatchViewModel { Header = item.BatchName, Items = new List<RestoreItemViewModel>() };
-                    this.batches.Add(batch);
-                }
-                batch.Items.Add(new RestoreItemViewModel { Item = item, Selected = !item.IsIdentical });
-            }
-            foreach (var b in this.batches)
-            {
-                foreach (var i in b.Items)
-                {
-                    i.PropertyChanged += (s, args) => { b.OnPropertyChanged("AllChecked"); };
-                }
-            }
-            this.LstBatches.ItemsSource = null;
-            this.LstBatches.ItemsSource = this.batches;
-            this.UpdateRestoreCount();
+            // 刷新各项状态（包含还原自身产生的撤销快照批次）
+            this.RebuildBatches(RestoreService.LoadItems(this.basePath));
         }
 
         private void BtnCancel_Click(object sender, RoutedEventArgs e)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using MDRegUI.Backup;
 using MDRegUI.Localization;
@@ -100,12 +101,14 @@ namespace MDRegUI.ViewModel.Tasks
     public class TaskManager
     {
         private readonly List<TaskInstance> tasks;
-        public int WaitCount { get; private set; }
+        private int waitCount;
         private List<BackgroundWorker> workers;
         public event EventHandler<TaskMessageEventArgs> ReportMessage;   // sender = ITask
         public event EventHandler<TaskCompletedEventArgs> TaskCompleted;
 
-        public TaskManager(List<TaskInstance> tasks) { this.tasks = tasks; }
+        public int WaitCount { get { return Thread.VolatileRead(ref this.waitCount); } }
+
+        public TaskManager(List<TaskInstance> tasks) { this.tasks = tasks.ToList(); }
 
         public void RunAsync(TaskContext ctx)
         {
@@ -117,21 +120,30 @@ namespace MDRegUI.ViewModel.Tasks
                 var captured = task;
                 var worker = new BackgroundWorker { WorkerReportsProgress = true };
                 this.workers.Add(worker);
-                this.WaitCount++;
+
+                EventHandler<TaskMessageEventArgs> forwarder = null;
+                forwarder = (object ts, TaskMessageEventArgs te) =>
+                {
+                    worker.ReportProgress(0, te);
+                };
 
                 worker.DoWork += (object sender, DoWorkEventArgs e) =>
                 {
                     // 与上游一致：任务线程固定 InvariantCulture（异常消息走英文基准）
                     Thread.CurrentThread.CurrentUICulture = CultureInfo.InvariantCulture;
                     Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
-                    captured.Task.ReportMessage += (object ts, TaskMessageEventArgs te) =>
+                    captured.Task.ReportMessage += forwarder;
+                    try
                     {
-                        worker.ReportProgress(0, te);
-                    };
-                    // 与上游 RELEASE 一致：不在此处吞异常。让异常冒泡到 BackgroundWorker，
-                    // 由 RunWorkerCompleted 的 e.Error 统一报一条失败消息；否则 e.Error 为 null，
-                    // 会额外误报"执行完成"，与"执行失败"自相矛盾、误导使用者。
-                    captured.Task.DoWork(ctx);
+                        // 与上游 RELEASE 一致：不在此处吞异常。让异常冒泡到 BackgroundWorker，
+                        // 由 RunWorkerCompleted 的 e.Error 统一报一条失败消息；否则 e.Error 为 null，
+                        // 会额外误报"执行完成"，与"执行失败"自相矛盾、误导使用者。
+                        captured.Task.DoWork(ctx);
+                    }
+                    finally
+                    {
+                        captured.Task.ReportMessage -= forwarder;
+                    }
                 };
 
                 worker.ProgressChanged += (object sender, ProgressChangedEventArgs e) =>
@@ -143,37 +155,72 @@ namespace MDRegUI.ViewModel.Tasks
 
                 worker.RunWorkerCompleted += (object sender, RunWorkerCompletedEventArgs e) =>
                 {
-                    this.WaitCount--;
-                    if (e.Error != null)
+                    Interlocked.Decrement(ref this.waitCount);
+                    try
                     {
-                        string text = e.Error is LocalizedException ? ((LocalizedException)e.Error).LocalizedText : e.Error.Message;
-                        var handler = this.ReportMessage;
-                        if (handler != null)
+                        if (e.Error != null)
                         {
-                            handler(captured.Task, new TaskMessageEventArgs
+                            string text = e.Error is LocalizedException ? ((LocalizedException)e.Error).LocalizedText : e.Error.Message;
+                            var handler = this.ReportMessage;
+                            if (handler != null)
                             {
-                                Level = MessageLevel.Critical,
-                                Text = Strings.F("TaskManager_ExecutionFailed", text),
-                            });
+                                handler(captured.Task, new TaskMessageEventArgs
+                                {
+                                    Level = MessageLevel.Critical,
+                                    Text = Strings.F("TaskManager_ExecutionFailed", text),
+                                });
+                            }
+                        }
+                        else
+                        {
+                            var handler = this.ReportMessage;
+                            if (handler != null)
+                            {
+                                handler(captured.Task, new TaskMessageEventArgs
+                                {
+                                    Level = MessageLevel.Info,
+                                    Text = Strings.T("TaskManager_ExecutionComplete"),
+                                });
+                            }
                         }
                     }
-                    else
+                    finally
                     {
-                        var handler = this.ReportMessage;
-                        if (handler != null)
-                        {
-                            handler(captured.Task, new TaskMessageEventArgs
-                            {
-                                Level = MessageLevel.Info,
-                                Text = Strings.T("TaskManager_ExecutionComplete"),
-                            });
-                        }
+                        // 状态收尾不受消息 handler 异常影响，避免 WaitCount 归零但 CompleteRun 永不触发。
+                        var done = this.TaskCompleted;
+                        if (done != null) { done(this, new TaskCompletedEventArgs { TaskInstance = captured }); }
                     }
-                    var done = this.TaskCompleted;
-                    if (done != null) { done(this, new TaskCompletedEventArgs { TaskInstance = captured }); }
                 };
             }
-            foreach (var worker in this.workers) { worker.RunWorkerAsync(); }
+
+            foreach (var worker in this.workers)
+            {
+                try
+                {
+                    Interlocked.Increment(ref this.waitCount);
+                    worker.RunWorkerAsync();
+                }
+                catch (Exception ex)
+                {
+                    Interlocked.Decrement(ref this.waitCount);
+                    var handler = this.ReportMessage;
+                    if (handler != null)
+                    {
+                        handler(null, new TaskMessageEventArgs
+                        {
+                            Level = MessageLevel.Critical,
+                            Text = Strings.F("TaskManager_ExecutionFailed", ex.Message),
+                        });
+                    }
+                }
+            }
+
+            // 极端情况下（线程创建全部失败）没有 worker 会触发完成事件，主动收尾防止界面卡在运行态。
+            if (this.WaitCount == 0)
+            {
+                var done = this.TaskCompleted;
+                if (done != null) { done(this, new TaskCompletedEventArgs { TaskInstance = null }); }
+            }
         }
     }
 }

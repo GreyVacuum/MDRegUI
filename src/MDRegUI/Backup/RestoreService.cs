@@ -34,7 +34,10 @@ namespace MDRegUI.Backup
         {
             string dir = Path.Combine(basePath, "Backup");
             if (!Directory.Exists(dir)) { return new List<string>(); }
-            return Directory.GetDirectories(dir, "????????-??????")
+            // 支持 yyyyMMdd-HHmmss 及同秒冲突时追加的 -N 后缀
+            return Directory.GetDirectories(dir)
+                .Where(d => System.Text.RegularExpressions.Regex.IsMatch(
+                    Path.GetFileName(d), @"^\d{8}-\d{6}(-\d+)?$"))
                 .OrderBy(d => d, StringComparer.Ordinal).ToList();
         }
 
@@ -56,7 +59,10 @@ namespace MDRegUI.Backup
             {
                 string manifest = Path.Combine(batch, "manifest.txt");
                 if (!File.Exists(manifest)) { continue; }
-                foreach (string line in File.ReadAllLines(manifest))
+                string[] lines;
+                try { lines = File.ReadAllLines(manifest); }
+                catch (Exception) { continue; }
+                foreach (string line in lines)
                 {
                     if (line.Length == 0 || line.StartsWith("#")) { continue; }
                     var item = ParseLine(line, Path.GetFileName(batch), batch);
@@ -114,8 +120,11 @@ namespace MDRegUI.Backup
             {
                 if (item.Kind == BackupKind.RegistryValue)
                 {
-                    string hive = item.Target.Substring(0, item.Target.IndexOf("::", StringComparison.Ordinal));
-                    string keyPath = item.Target.Substring(item.Target.IndexOf("::", StringComparison.Ordinal) + 2);
+                    string target = item.Target ?? "";
+                    int sep = target.IndexOf("::", StringComparison.Ordinal);
+                    if (sep <= 0) { return false; }
+                    string hive = target.Substring(0, sep);
+                    string keyPath = target.Substring(sep + 2);
                     using (RegistryKey key = OpenReadOnly(hive, keyPath))
                     {
                         object current = key == null ? null : key.GetValue(item.ValueName, null);
@@ -129,8 +138,8 @@ namespace MDRegUI.Backup
                     bool exists = File.Exists(item.Target);
                     if (item.Original == "NOT_PRESENT") { return !exists; }
                     if (!exists) { return false; }
-                    string bakPath = Path.Combine(item.BatchDir, item.FileRef.Replace('/', '\\'));
-                    return FilesEqual(item.Target, bakPath);
+                    string bakPath = ResolveBackupFile(item);
+                    return bakPath != null && FilesEqual(item.Target, bakPath);
                 }
                 if (item.Kind == BackupKind.FirewallRule)
                 {
@@ -143,21 +152,26 @@ namespace MDRegUI.Backup
             return false;
         }
 
-        /// <summary>执行还原：先快照当前状态（可撤销），再逐项回写。</summary>
+        /// <summary>执行还原：先快照当前状态（可撤销），再逐项回写。
+        /// 按清单逆序执行（撤销栈语义）：同一文件被并行任务依次快照时，只有逆序才能精确回退到最初状态。</summary>
         public static int Restore(List<RestoreItem> selected, string basePath)
         {
             // 还原前的撤销快照
             var undoStore = BackupStore.StartNew(basePath);
             int restored = 0;
 
-            foreach (var item in selected)
+            for (int index = selected.Count - 1; index >= 0; index--)
             {
+                var item = selected[index];
                 try
                 {
                     if (item.Kind == BackupKind.RegistryValue)
                     {
-                        string hive = item.Target.Substring(0, item.Target.IndexOf("::", StringComparison.Ordinal));
-                        string keyPath = item.Target.Substring(item.Target.IndexOf("::", StringComparison.Ordinal) + 2);
+                        string target = item.Target ?? "";
+                        int sep = target.IndexOf("::", StringComparison.Ordinal);
+                        if (sep <= 0) { continue; }
+                        string hive = target.Substring(0, sep);
+                        string keyPath = target.Substring(sep + 2);
                         undoStore.SnapshotRegistryValue("Restore", hive, keyPath, item.ValueName, item.Description);
 
                         using (RegistryKey key = OpenWritable(hive, keyPath))
@@ -176,6 +190,9 @@ namespace MDRegUI.Backup
                     }
                     else if (item.Kind == BackupKind.File)
                     {
+                        string bakPath = ResolveBackupFile(item);
+                        if (bakPath == null || !File.Exists(bakPath)) { continue; }
+
                         undoStore.SnapshotFile("Restore", item.Target, item.Description);
                         if (item.Original == "NOT_PRESENT")
                         {
@@ -183,13 +200,9 @@ namespace MDRegUI.Backup
                         }
                         else
                         {
-                            string bakPath = Path.Combine(item.BatchDir, item.FileRef.Replace('/', '\\'));
-                            if (File.Exists(bakPath))
-                            {
-                                var info = new FileInfo(item.Target);
-                                if (info.Exists && info.IsReadOnly) { info.IsReadOnly = false; }
-                                File.Copy(bakPath, item.Target, true);
-                            }
+                            var info = new FileInfo(item.Target);
+                            if (info.Exists && info.IsReadOnly) { info.IsReadOnly = false; }
+                            File.Copy(bakPath, item.Target, true);
                         }
                         restored++;
                     }
@@ -200,6 +213,7 @@ namespace MDRegUI.Backup
                             // 执行前已存在玩家自己的规则，不动
                             continue;
                         }
+                        if (!IsSafeNetshRuleName(item.Target)) { continue; }
                         // 原本不存在 → 还原=删除工具加的规则
                         ConsoleCommandManager.RunConsoleCommand("cmd.exe",
                             "/c \"chcp 65001 > NUL && netsh advfirewall firewall delete rule name=\\\"" + item.Target + "\\\"\"",
@@ -213,8 +227,29 @@ namespace MDRegUI.Backup
                 }
             }
 
-            undoStore.SaveManifest();
+            try { undoStore.SaveManifest(); }
+            catch (Exception) { }
             return restored;
+        }
+
+        /// <summary>解析备份文件路径并拒绝目录穿越（manifest 可能被手工编辑）。</summary>
+        private static string ResolveBackupFile(RestoreItem item)
+        {
+            if (string.IsNullOrEmpty(item.FileRef) || item.FileRef == "-") { return null; }
+            string relative = item.FileRef.Replace('/', '\\');
+            if (relative.Contains("..") || Path.IsPathRooted(relative)) { return null; }
+            return Path.Combine(item.BatchDir, relative);
+        }
+
+        /// <summary>阻止来自 manifest 的特殊字符注入 cmd.exe / netsh 命令行。</summary>
+        private static bool IsSafeNetshRuleName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) { return false; }
+            foreach (char c in name)
+            {
+                if (c == '"' || c == '%' || c == '&' || c == '|' || c == '<' || c == '>' || c == '^') { return false; }
+            }
+            return true;
         }
 
         // ------------------------------------------------------------------
@@ -273,6 +308,7 @@ namespace MDRegUI.Backup
 
         private static bool FirewallRuleExists(string ruleName)
         {
+            if (!IsSafeNetshRuleName(ruleName)) { return false; }
             int exitCode; string stdOut, stdErr;
             ConsoleCommandManager.RunConsoleCommand("cmd.exe",
                 "/c \"chcp 65001 > NUL && netsh advfirewall firewall show rule name=\\\"" + ruleName + "\\\"\"",

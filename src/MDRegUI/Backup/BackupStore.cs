@@ -24,10 +24,21 @@ namespace MDRegUI.Backup
 
         public static BackupStore StartNew(string basePath)
         {
-            string name = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            // 同一秒内可能连续启动两次批次（执行完成→立刻还原/再执行），
+            // 若固定用秒级时间戳会覆盖既有备份目录；冲突时追加序号。
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            string name = stamp;
+            string dir = Path.Combine(basePath, "Backup", name);
+            int suffix = 2;
+            while (Directory.Exists(dir))
+            {
+                name = stamp + "-" + suffix.ToString(CultureInfo.InvariantCulture);
+                dir = Path.Combine(basePath, "Backup", name);
+                suffix++;
+            }
             var store = new BackupStore();
             store.BatchName = name;
-            store.BatchDir = Path.Combine(basePath, "Backup", name);
+            store.BatchDir = dir;
             Directory.CreateDirectory(store.BatchDir);
             store.manifestLines.Add("# MDRegUI backup batch " + name);
             store.manifestLines.Add("# Format: Type|TaskId|Target|ValueName|Kind|Original|FileRef|Description");

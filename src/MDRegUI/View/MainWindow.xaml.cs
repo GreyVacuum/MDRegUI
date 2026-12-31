@@ -42,14 +42,19 @@ namespace MDRegUI.View
             if (e.PropertyName == "IsRunning")
             {
                 // 执行中标题栏显示剩余任务数（由 WindowHeader 承担）
-                this.Title = this.viewModel.WindowHeader.Length > 0
-                    ? this.viewModel.AppTitle + " — " + this.viewModel.WindowHeader
-                    : this.viewModel.AppTitle;
+                this.UpdateTitle();
             }
             if (e.PropertyName == "RunButtonText")
             {
                 this.BtnRun.Content = this.viewModel.RunButtonText;
             }
+        }
+
+        private void UpdateTitle()
+        {
+            this.Title = this.viewModel.WindowHeader.Length > 0
+                ? this.viewModel.AppTitle + " — " + this.viewModel.WindowHeader
+                : this.viewModel.AppTitle;
         }
 
         // ---- 语言下拉框 ----
@@ -107,7 +112,7 @@ namespace MDRegUI.View
             this.BtnGitHub.Visibility = this.viewModel.ShowGitHubLink ? Visibility.Visible : Visibility.Collapsed;
             this.BtnTheme.ToolTip = Strings.T("ThemeTooltip");
             this.CmbLanguage.ToolTip = Strings.T("LangTooltip");
-            this.Title = this.viewModel.AppTitle;
+            this.UpdateTitle();
             this.UpdateThemeButton();
         }
 
@@ -115,6 +120,12 @@ namespace MDRegUI.View
         private void BtnRun_Click(object sender, RoutedEventArgs e)
         {
             if (this.viewModel.IsRunning) { return; }
+            if (this.viewModel.GetCheckedCount() == 0)
+            {
+                MessageBox.Show(this, Strings.T("NoTaskSelected"), Strings.T("ConfirmTitle"),
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             var modifying = this.viewModel.GetModifyingChecked();
             bool confirmed = modifying.Count == 0
                 ? MessageBox.Show(this,

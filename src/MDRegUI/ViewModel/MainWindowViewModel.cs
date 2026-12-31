@@ -123,11 +123,19 @@ namespace MDRegUI.ViewModel
         public void ReportConfigWarnings()
         {
             if (AppConfig.Current.Warnings.Count == 0) { return; }
-            this.Messages.Add(new MessageItemViewModel(Strings.F("ConfigWarnHeader", AppConfig.Current.Warnings.Count), MessageLevel.Warning, ""));
+            // 每条警告都用 ConfigWarnHeader 作为分组名，BuildLogMarkdown 会自动输出一次分组标题；
+            // 不再额外插入一条空正文的同名标题（否则 UI 日志重复显示 N+1 次分组名）。
             foreach (string w in AppConfig.Current.Warnings)
             {
-                this.Messages.Add(new MessageItemViewModel(Strings.F("ConfigWarnHeader", AppConfig.Current.Warnings.Count), MessageLevel.Warning, Strings.F("CfgWarnItem", w)));
+                this.AddMessage(Strings.F("ConfigWarnHeader", AppConfig.Current.Warnings.Count), MessageLevel.Warning,
+                    Strings.F("CfgWarnItem", w));
             }
+        }
+
+        private void AddMessage(string category, MessageLevel level, string text)
+        {
+            this.Messages.Add(new MessageItemViewModel(category, level, text));
+            CommandManager.InvalidateRequerySuggested();
         }
 
         // ---- 执行 ----
@@ -192,45 +200,68 @@ namespace MDRegUI.ViewModel
 
             this.IsRunning = true;
             this.lastBackupCount = 0;
+            this.currentBackup = null;
+            this.mainTaskManager = null;
 
-            this.currentBackup = BackupStore.StartNew(this.basePath);
-
-            var ctx = new TaskContext { GameDir = this.gameDir, Backup = this.currentBackup };
-
-            this.mainTaskManager = new TaskManager(selected);
-            this.mainTaskManager.ReportMessage += (object s, TaskMessageEventArgs e) =>
+            try
             {
-                var task = s as ITask;
-                string category = task == null ? "" : Strings.T(task.DescriptionKey);
-                this.Messages.Add(new MessageItemViewModel(category, e.Level, e.Text));
-            };
-            this.mainTaskManager.TaskCompleted += (object s, TaskCompletedEventArgs e) =>
-            {
-                OnPropertyChanged("RunButtonText");
-                OnPropertyChanged("WindowHeader");
-                if (this.mainTaskManager.WaitCount == 0)
+                this.currentBackup = BackupStore.StartNew(this.basePath);
+
+                var ctx = new TaskContext { GameDir = this.gameDir, Backup = this.currentBackup };
+
+                this.mainTaskManager = new TaskManager(selected);
+                this.mainTaskManager.ReportMessage += (object s, TaskMessageEventArgs e) =>
                 {
-                    this.CompleteRun();
-                }
-            };
+                    var task = s as ITask;
+                    string category = task == null ? "" : Strings.T(task.DescriptionKey);
+                    this.AddMessage(category, e.Level, e.Text);
+                };
+                this.mainTaskManager.TaskCompleted += (object s, TaskCompletedEventArgs e) =>
+                {
+                    OnPropertyChanged("RunButtonText");
+                    OnPropertyChanged("WindowHeader");
+                    if (this.mainTaskManager.WaitCount == 0)
+                    {
+                        this.CompleteRun();
+                    }
+                };
 
-            this.mainTaskManager.RunAsync(ctx);
+                this.mainTaskManager.RunAsync(ctx);
+            }
+            catch (Exception ex)
+            {
+                // 启动阶段任何异常都不能让 IsRunning 永久为真（否则按钮/还原/静默模式全部锁死）。
+                if (this.currentBackup != null)
+                {
+                    try { this.currentBackup.SaveManifest(); } catch (Exception) { }
+                }
+                this.AddMessage(Strings.T("AppDisplayName"), MessageLevel.Critical,
+                    Strings.F("TaskManager_ExecutionFailed", ex.Message));
+                this.IsRunning = false;
+            }
         }
 
         private void CompleteRun()
         {
             this.IsRunning = false;
 
-            // 备份清单落盘 + 保留策略
+            // 备份清单落盘 + 保留策略（失败不阻断勾选记忆与日志落盘）
             if (this.currentBackup != null)
             {
-                this.currentBackup.SaveManifest();
-                this.lastBackupCount = this.currentBackup.Count;
-                this.lastBackupBatchName = this.currentBackup.BatchName;
-                RestoreService.ApplyRetention(this.basePath, AppConfig.Current.RetentionRuns);
-                this.BackupSummary = this.lastBackupCount > 0
-                    ? Strings.F("BackupSummary", this.lastBackupCount, this.lastBackupBatchName)
-                    : "";
+                try
+                {
+                    this.currentBackup.SaveManifest();
+                    this.lastBackupCount = this.currentBackup.Count;
+                    this.lastBackupBatchName = this.currentBackup.BatchName;
+                    RestoreService.ApplyRetention(this.basePath, AppConfig.Current.RetentionRuns);
+                    this.BackupSummary = this.lastBackupCount > 0
+                        ? Strings.F("BackupSummary", this.lastBackupCount, this.lastBackupBatchName)
+                        : "";
+                }
+                catch (Exception ex)
+                {
+                    this.AddMessage(Strings.T("AppDisplayName"), MessageLevel.Warning, ex.Message);
+                }
             }
 
             // 记忆勾选状态
@@ -241,8 +272,8 @@ namespace MDRegUI.ViewModel
             // 日志自动落盘（P3）
             this.AutoSaveLog();
 
-            this.Messages.Add(new MessageItemViewModel(Strings.T("CompleteTitle"), MessageLevel.Info,
-                Strings.F("CompleteMsg", this.GetCheckedCount())));
+            this.AddMessage(Strings.T("CompleteTitle"), MessageLevel.Info,
+                Strings.F("CompleteMsg", this.GetCheckedCount()));
         }
 
         // ---- 日志导出 ----
@@ -253,8 +284,15 @@ namespace MDRegUI.ViewModel
             dialog.Filter = "Markdown (*.md)|*.md";
             if (dialog.ShowDialog() == true)
             {
-                File.WriteAllText(dialog.FileName, this.BuildLogMarkdown(), new UTF8Encoding(false));
-                this.Messages.Add(new MessageItemViewModel(Strings.T("LogSavedTitle"), MessageLevel.Info, dialog.FileName));
+                try
+                {
+                    File.WriteAllText(dialog.FileName, this.BuildLogMarkdown(), new UTF8Encoding(false));
+                    this.AddMessage(Strings.T("LogSavedTitle"), MessageLevel.Info, dialog.FileName);
+                }
+                catch (Exception ex)
+                {
+                    this.AddMessage(Strings.T("LogSavedTitle"), MessageLevel.Error, ex.Message);
+                }
             }
         }
 
@@ -267,19 +305,20 @@ namespace MDRegUI.ViewModel
                 string name = "MDRegUI-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
                 File.WriteAllText(Path.Combine(logsDir, name), this.BuildLogMarkdown(), new UTF8Encoding(false));
                 this.autoSavedLogs.Add(name);
-                this.Messages.Add(new MessageItemViewModel(Strings.T("LogHeader"), MessageLevel.Info,
-                    Strings.F("LogAutoSaved", name)));
+                this.AddMessage(Strings.T("LogHeader"), MessageLevel.Info,
+                    Strings.F("LogAutoSaved", name));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // 自动落盘失败不影响主流程
+                // 自动落盘失败不影响主流程，但明确提示原因，避免静默吞异常
+                this.AddMessage(Strings.T("LogHeader"), MessageLevel.Warning, ex.Message);
             }
         }
 
         public string BuildLogMarkdown()
         {
             var sb = new StringBuilder();
-            sb.AppendLine("# " + Strings.T("AppTitle"));
+            sb.AppendLine("# " + Strings.T("AppNameFull"));
             sb.AppendLine();
             sb.AppendLine("- " + this.AuthorDisplay);
             sb.AppendLine("- " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
