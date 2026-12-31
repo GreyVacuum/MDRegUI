@@ -108,6 +108,8 @@ namespace MDRegUI
 
         /// <summary>自保护：检测本程序 exe 是否携带文件感染型病毒（Parite）结构特征。
         /// 返回 true 表示已拒绝运行（交互模式已弹窗 / 静默模式已写报告）。
+        /// 交互模式下若为 Parite 感染且全部修复闸门通过，提供自修复选项：
+        /// 感染文件重命名为备份（Windows 允许重命名运行中的 exe），修复字节写回原路径。
         /// 自身读取或解析失败时放行——不构成传播路径，且与下游任务
         /// 「只拒绝确定的风险，失败不臆断」的策略一致。</summary>
         private static bool DetectSelfInfection(string basePath, bool silent)
@@ -122,13 +124,19 @@ namespace MDRegUI
                 if (findings.Count == 0) { return false; }
 
                 var detail = new StringBuilder();
+                bool parite = false;
                 foreach (PeInfectionFinding f in findings)
                 {
                     string section = string.IsNullOrEmpty(f.SectionName) ? "?" : f.SectionName;
                     detail.AppendLine("- " + Strings.F(KindKey(f.Kind), section));
+                    if (f.Kind == PeInfectionFindingKind.PariteStructure
+                        || f.Kind == PeInfectionFindingKind.PariteIatHijack) { parite = true; }
                 }
+                string refuseText = Strings.F("SelfInfectedMsg", selfExe, detail.ToString().TrimEnd());
+
                 if (silent)
                 {
+                    // 静默模式（非交互）：不擅自修改自身文件——写检查报告后直接退出
                     try
                     {
                         string logsDir = Path.Combine(basePath, "Logs");
@@ -141,14 +149,98 @@ namespace MDRegUI
                     catch (Exception) { }
                     return true;
                 }
-                MessageBox.Show(Strings.F("SelfInfectedMsg", selfExe, detail.ToString().TrimEnd()),
-                    Strings.T("SelfInfectedTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+
+                // 交互模式：Parite 结构齐全时，用与 DisinfectParite 任务同一引擎尝试修复
+                DisinfectResult repair = parite ? PariteDisinfector.Repair(selfPe) : null;
+                if (repair == null || !repair.Success)
+                {
+                    // 无法自修复（非 Parite / 任一闸门拒绝）→ 维持拒绝行为，附失败原因
+                    string why = repair != null ? repair.FailureReason : Strings.T("SelfRepairNotParite");
+                    MessageBox.Show(refuseText + "\n\n" + Strings.F("SelfRepairNotPossible", why),
+                        Strings.T("SelfInfectedTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    return true;
+                }
+
+                var choice = MessageBox.Show(
+                    Strings.F("SelfRepairPromptMsg",
+                        selfExe,
+                        detail.ToString().TrimEnd(),
+                        repair.OepRva.ToString("X", CultureInfo.InvariantCulture),
+                        repair.RestoredImport1,
+                        repair.RestoredImport2),
+                    Strings.T("SelfInfectedTitle"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (choice != MessageBoxResult.Yes)
+                {
+                    MessageBox.Show(refuseText, Strings.T("SelfInfectedTitle"),
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                    return true;
+                }
+
+                string backupPath;
+                string err;
+                if (!SelfRepairWrite(selfExe, repair.Data, out backupPath, out err))
+                {
+                    MessageBox.Show(refuseText + "\n\n" + Strings.F("SelfRepairNotPossible", err),
+                        Strings.T("SelfInfectedTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                    return true;
+                }
+
+                MessageBox.Show(Strings.F("SelfRepairedMsg", selfExe, backupPath),
+                    Strings.T("SelfInfectedTitle"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return true;
             }
             catch (Exception)
             {
                 return false;
             }
+        }
+
+        /// <summary>自修复落盘（方案 A，写盘零风险次序）：先把修复字节写到临时文件并回读
+        /// 逐字节比对；再把感染的本体重命名为带时间戳的 .infected-*.backup（保留证据与
+        /// 回滚路径）；最后把临时文件挪到原路径。若放置失败则把备份移回原位回滚，
+        /// 保证目录里始终存在本程序文件。返回 false 时 error 带原因。</summary>
+        private static bool SelfRepairWrite(string selfExe, byte[] repaired, out string backupPath, out string error)
+        {
+            backupPath = null;
+            error = null;
+            string tempPath = selfExe + ".repaired.tmp";
+            try
+            {
+                File.WriteAllBytes(tempPath, repaired);
+                using (FileStream fs = File.OpenRead(tempPath))
+                {
+                    if (fs.Length != repaired.Length)
+                    {
+                        error = "repaired temp file size mismatch";
+                        return false;
+                    }
+                    for (int i = 0; i < repaired.Length; i++)
+                    {
+                        if (fs.ReadByte() != repaired[i])
+                        {
+                            error = "repaired temp file content mismatch at offset " + i.ToString(CultureInfo.InvariantCulture);
+                            return false;
+                        }
+                    }
+                }
+
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+                backupPath = selfExe + ".infected-" + stamp + ".backup";
+                try { File.Move(selfExe, backupPath); }
+                catch (Exception ex) { backupPath = null; error = "cannot rename the running executable: " + ex.Message; return false; }
+
+                try { File.Move(tempPath, selfExe); }
+                catch (Exception ex)
+                {
+                    try { File.Move(backupPath, selfExe); backupPath = null; }
+                    catch (Exception) { }
+                    error = "cannot place the repaired executable: " + ex.Message;
+                    return false;
+                }
+                return true;
+            }
+            catch (Exception ex) { error = ex.Message; return false; }
+            finally { try { if (File.Exists(tempPath)) { File.Delete(tempPath); } } catch (Exception) { } }
         }
 
         private static string KindKey(PeInfectionFindingKind kind)
