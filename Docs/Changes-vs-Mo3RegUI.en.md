@@ -191,6 +191,19 @@ cases (non-Parite / gate refusal) fall back to the refuse-to-run behavior with a
 reason; silent mode never modifies files. Four trilingual strings were added (including
 a resident-virus re-infection warning). Audit matrix now **69/69 PASS**.
 
+### Embedded default config: single-file deployment starts with shipped defaults (2027-01-01)
+
+MDRegUI.cfg is compiled into the exe as an `EmbeddedResource` (manifest resource
+name `MDRegUI.MDRegUI.cfg`, pinned via `LogicalName`). Config source priority:
+an external MDRegUI.cfg beside the exe wins and is parsed key-by-key (existing
+behavior completely unchanged); when it is missing, the tool falls back to the
+embedded read-only defaults and logs a hint ("place MDRegUI.cfg beside the exe
+to customize"); if neither is available, built-in defaults apply with a warning.
+The external cfg remains the only editable entry; the embedded copy is read-only
+and never written to disk. The encoding-detection logic was extracted into
+`IniDocument.ReadBytes` for reuse; `ReadFile` semantics unchanged. Audit matrix
+now **70/70 PASS**.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

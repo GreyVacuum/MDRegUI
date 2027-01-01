@@ -7,8 +7,10 @@ edits to adapt the tool — **no source code changes required**.
 
 - Format: Red Alert INI dialect (`[Section]` / `Key=Value`, `;` comments,
   case-insensitive keys, UTF-8).
-- If the file is missing, the program runs with built-in defaults (identical to
-  the values below).
+- If the file is missing, the program falls back to the **read-only default config
+  embedded in the exe** (compiled in via `EmbeddedResource`, values identical to
+  the template below), with built-in defaults as the last resort. An external cfg
+  always wins and remains the only editable entry.
 - **Unknown keys are reported as warnings in the log** — nothing is silently ignored.
 - Player checkbox state is stored separately in `MDRegUI.ini` (program-managed,
   do not hand-edit) so this file's comments/format are never rewritten.

@@ -207,7 +207,15 @@ namespace MDRegUI.Infrastructure
         /// </summary>
         public static string ReadFile(string path, out Encoding encoding)
         {
-            byte[] bytes = File.ReadAllBytes(path);
+            return ReadBytes(File.ReadAllBytes(path), out encoding);
+        }
+
+        /// <summary>
+        /// 与 ReadFile 相同的编码探测策略，直接作用于内存字节序列。
+        /// 供嵌入式默认配置（Assembly manifest resource）等非文件来源复用。
+        /// </summary>
+        public static string ReadBytes(byte[] bytes, out Encoding encoding)
+        {
             // 1) UTF-8 BOM
             if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
             {

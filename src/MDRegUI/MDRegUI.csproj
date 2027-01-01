@@ -46,6 +46,12 @@
     <None Include="MDRegUI.cfg">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <!-- 嵌入默认配置（方案 A'）：外部 MDRegUI.cfg 缺失时作为只读默认值。
+         LogicalName 固定清单资源名，与 AppConfig.EmbeddedCfgName 一致；
+         同时保留上面的 None 项，外部 cfg 仍随构建输出，用户可编辑覆盖。 -->
+    <EmbeddedResource Include="MDRegUI.cfg">
+      <LogicalName>MDRegUI.MDRegUI.cfg</LogicalName>
+    </EmbeddedResource>
     <Resource Include="Icons\icon.ico" />
     <Resource Include="Icons\soviet.png" />
     <Resource Include="Icons\github-mark.png" />

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using MDRegUI.Infrastructure;
 
@@ -13,6 +14,8 @@ namespace MDRegUI.Config
     /// </summary>
     public sealed class AppConfig
     {
+        /// <summary>exe 内嵌默认配置的清单资源名（csproj 以 LogicalName 固定，跨工程样式稳定）。</summary>
+        public const string EmbeddedCfgName = "MDRegUI.MDRegUI.cfg";
         public static AppConfig Current { get; private set; }
 
         public List<string> Warnings { get; private set; }
@@ -100,26 +103,70 @@ namespace MDRegUI.Config
             cfg.Warnings = new List<string>();
             string path = Path.Combine(basePath, "MDRegUI.cfg");
 
-            if (!File.Exists(path))
+            // 配置来源优先级（方案 A'：嵌入默认 + 外部优先覆盖）：
+            //   1) 外部 MDRegUI.cfg（exe 同目录）存在 → 逐键解析，现状行为完全不变；
+            //   2) 外部缺失 → 回退 exe 内嵌的默认配置（编译时 EmbeddedResource 打入，
+            //      清单资源名 MDRegUI.MDRegUI.cfg）——单文件分发也能按发行默认启动；
+            //   3) 两处都不可用（嵌入资源异常缺失）→ 全部内置默认值并警告。
+            // 外部 cfg 永远是唯一可编辑入口；嵌入那份只读、不写盘。
+            string text;
+            Encoding detected;
+            if (File.Exists(path))
             {
-                cfg.Warnings.Add("MDRegUI.cfg not found; using built-in defaults.");
-                Current = cfg;
-                return;
+                // 用编码探测重载：玩家用记事本把 cfg 存成 ANSI/GBK 时，中文 GameName /
+                // 自定义图片路径不再变成 U+FFFD 乱码。cfg 只读不写回，无副作用。
+                // 读取失败（文件被占用 / 权限不足 / 磁盘错误）不得冒泡导致启动崩溃，
+                // 记一条警告后回退全部内置默认值。
+                try
+                {
+                    text = IniDocument.ReadFile(path, out detected);
+                }
+                catch (Exception ex)
+                {
+                    cfg.Warnings.Add("MDRegUI.cfg could not be read (" + ex.Message + "); using built-in defaults.");
+                    Current = cfg;
+                    return;
+                }
+            }
+            else
+            {
+                Stream embedded = null;
+                try
+                {
+                    embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream(EmbeddedCfgName);
+                    if (embedded == null)
+                    {
+                        cfg.Warnings.Add("MDRegUI.cfg not found and no embedded default; using built-in defaults.");
+                        Current = cfg;
+                        return;
+                    }
+                    using (var ms = new MemoryStream())
+                    {
+                        embedded.CopyTo(ms);
+                        text = IniDocument.ReadBytes(ms.ToArray(), out detected);
+                    }
+                    cfg.Warnings.Add("MDRegUI.cfg not found; using embedded default config (place MDRegUI.cfg beside the exe to customize).");
+                }
+                catch (Exception ex)
+                {
+                    cfg.Warnings.Add("Embedded default config could not be read (" + ex.Message + "); using built-in defaults.");
+                    Current = cfg;
+                    return;
+                }
+                finally
+                {
+                    if (embedded != null) { embedded.Dispose(); }
+                }
             }
 
-            // 用编码探测重载：玩家用记事本把 cfg 存成 ANSI/GBK 时，中文 GameName /
-            // 自定义图片路径不再变成 U+FFFD 乱码。cfg 只读不写回，无副作用。
-            // 读取失败（文件被占用 / 权限不足 / 磁盘错误）不得冒泡导致启动崩溃，
-            // 记一条警告后回退全部内置默认值。
             IniDocument ini;
             try
             {
-                Encoding detected;
-                ini = IniDocument.Parse(IniDocument.ReadFile(path, out detected), detected);
+                ini = IniDocument.Parse(text, detected);
             }
             catch (Exception ex)
             {
-                cfg.Warnings.Add("MDRegUI.cfg could not be read (" + ex.Message + "); using built-in defaults.");
+                cfg.Warnings.Add("MDRegUI.cfg could not be parsed (" + ex.Message + "); using built-in defaults.");
                 Current = cfg;
                 return;
             }
