@@ -246,6 +246,24 @@ Safety notes: `HomepageUrl` accepts only `http`/`https` (no `file:` or custom sc
 handed to `Process.Start`); `SourceProjectUri` (upstream Mo3RegUI link) stays fixed
 (GPL attribution; `ShowSourceProject` can still hide it). Audit matrix **73/73 PASS**.
 
+### Author-facing cfg keys, round 2: troubleshooting snapshot + customizable lists (2027-01-01)
+
+Three more cfg keys for distributing authors (whitelist 71 -> 74, active template 66 -> 69):
+
+| Key | Default | Behavior |
+|---|---|---|
+| `[General] DiagReportIncludeConfig` | `false` | Append an "effective configuration snapshot" section to the exported diagnostic report: actual effective value of every key (parsed typed values, not raw cfg text), incl. task-trimming state and task default check state; contains local paths, hence off by default |
+| `[TaskParams] ObsoleteFiles` | `wsock32.dll` | Deletion list of RemoveObsoleteFiles (comma-separated, relative to the game folder); explicitly empty = delete nothing |
+| `[TaskParams] FirewallExtraExes` | empty | Extra firewall-allow programs for FirewallSetting (comma-separated, relative to the game folder); the fixed four stay, duplicates skipped |
+
+Safety notes: both list keys accept only relative paths inside the game folder — absolute
+paths, drive letters, `..` escapes and quote/wildcard/control characters are rejected at
+parse time (warning per entry, never silent); `RemoveObsoleteFiles` additionally re-checks
+path containment against the resolved game folder before deleting (defence in depth).
+`FirewallExtraExes` rules still carry `FirewallRulePrefix`, are snapshotted per rule and
+restore normally. Also fixed the `Language` comment in cfg/docs to list `ru`. One string
+added in all four languages (`DiagConfigSnapshot`). Audit matrix **76/76 PASS**.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

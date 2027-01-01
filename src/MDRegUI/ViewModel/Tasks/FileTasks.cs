@@ -248,11 +248,22 @@ namespace MDRegUI.ViewModel.Tasks
 
         public override void DoWork(TaskContext ctx)
         {
-            foreach (string exePath in new string[]
+            string gameDirFull = Path.GetFullPath(ctx.GameDir);
+            string gameDirPrefix = gameDirFull.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            // 清单来自 cfg [TaskParams] ObsoleteFiles（默认 wsock32.dll）；显式留空=不删任何文件。
+            foreach (string rel in AppConfig.Current.ObsoleteFiles)
             {
-                Path.Combine(ctx.GameDir, "wsock32.dll"),
-            })
-            {
+                // 配置解析已拒绝绝对路径 / '..'，此处再按解析后的真实路径做一次目录包含校验（纵深防御）。
+                string exePath;
+                try
+                {
+                    exePath = Path.GetFullPath(Path.Combine(gameDirFull, rel.Replace('/', Path.DirectorySeparatorChar)));
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+                if (!exePath.StartsWith(gameDirPrefix, StringComparison.OrdinalIgnoreCase)) { continue; }
                 if (File.Exists(exePath))
                 {
                     // 删除前备份（还原可恢复文件）

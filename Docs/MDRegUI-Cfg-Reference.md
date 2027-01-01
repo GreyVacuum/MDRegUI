@@ -35,6 +35,7 @@
 | `FirewallRulePrefix` | 由前缀创建 / 还原的防火墙规则名 | 无 |
 | `ShowSourceProject` | 顶栏"源码项目：Mo3RegUI（GPLv3）"链接的显隐（点击打开上游仓库）；默认 `true` | 无 |
 | `ShowAuthor` / `ShowGitHubLink` | 顶栏作者文字 / 底部 GitHub 按钮的显隐（各自独立；LICENSE 与文档始终随附） | 无 |
+| `DiagReportIncludeConfig` | 导出诊断报告时末尾附「生效配置快照」（全部键的实际生效值，便于远程排障）；默认 `false`，快照含本机路径（`GameDir` 等） | 无（非法值回退 false 并告警） |
 | `GameDirFromParent` | 游戏目录定位开关：`false`（默认）=exe 所在目录；`true`=按 `GameDir` 向exe 上级定位游戏本体（exe 放在游戏子文件夹时用） | 无（非法值回退 false 并告警） |
 | `GameDir` | `GameDirFromParent=true` 时游戏根目录相对 exe 的路径：`..` 退一步 / `../..` 退两步 / 绝对路径；留空默认 `..`。备份/日志仍在 exe 旁，不受影响 | `..` |
 | `EnableCustomImages` | 自定义图像总开关（默认 `false`=内置图） | 无（非法值回退 false 并告警） |
@@ -45,9 +46,11 @@
 | `CnCDDrawDllName` / `CnCDDrawIniName` | 渲染器部署与 RemoveZoneIdentifier | 无 |
 | `ClientVolumeDefault` | ClientVolume 值无效时重写为该值（0–1） | 无 |
 | `DefaultUserName` | UserName 任务的兜底昵称（Windows 用户名不可用时写入；仅保留可打印 ASCII；空=内置 `NewPlayer`） | 空 |
+| `ObsoleteFiles` | RemoveObsoleteFiles 任务要删除的过时文件清单（逗号分隔，相对游戏目录）；默认 `wsock32.dll`；显式留空=不删任何文件 | 越界/绝对路径/盘符条目告警并跳过 |
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg 的 InstallPath 目标 | 无 |
 | `VulnerableAvExes` | FalsePositive / InfectedExeCheck / DisinfectParite 文件列表（**逗号**分隔，空项会被过滤；后两个任务会追加游戏主程序/启动器一并扫描；旧版分号分隔配置仍兼容——整行不含逗号时按分号拆分；`;`/`#` 是注释符勿作分隔） | 无 |
 | `InfectedExeKnownGoodHashes` | InfectedExeCheck 已知干净哈希白名单（`文件名=SHA256`，`;` 分隔，哈希须 64 位十六进制） | 空 |
+| `FirewallExtraExes` | FirewallSetting 额外添加防火墙例外的进程（逗号分隔，相对游戏目录）；追加在固定四项（`GameExeName` 与 `Resources/clientdx|ogl|xna.exe`）之后；空=不加 | 越界/绝对路径/盘符条目告警并跳过 |
 | `RetentionRuns` | 还原对话框在启动及每次执行后的批次清理 | 无 |
 | `LogRetentionRuns` | 日志自动保留：仅保留最近 N 份本工具日志（`0`=永久保留，默认）；启动与每次执行后清理 | 无 |
 | `BackupDir` | 备份批次根目录（相对 exe 目录或绝对路径；空/非法回退 `RegDatas/Backup`） | `RegDatas/Backup` |
@@ -85,6 +88,7 @@ FirewallRulePrefix=MDRegUI
 ShowSourceProject=true
 ShowAuthor=true
 ShowGitHubLink=true
+DiagReportIncludeConfig=false
 ; 游戏目录定位（exe 放进游戏子文件夹时开启，向上找游戏本体）
 GameDirFromParent=false
 GameDir=..
@@ -136,6 +140,8 @@ Ra2InstallPathExe=RA2.EXE
 YrInstallPathExe=RA2MD.EXE
 VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxwnd.dll
 InfectedExeKnownGoodHashes=
+ObsoleteFiles=wsock32.dll
+FirewallExtraExes=
 
 [Backup]
 RetentionRuns=0
@@ -175,5 +181,8 @@ AutoSaveLog=true
 - **`DefaultUserName`**：UserName 任务在 Windows 用户名不可用（如纯中文名被 ASCII 过滤为空）时写入的兜底昵称，只保留可打印 ASCII；留空沿用上游 `NewPlayer`。已有 `MultiPlayer/Handle` 的客户端不会被覆盖。
 - **`LogRetentionRuns`**：`0`（默认）= 永久保留全部日志；`N` = 仅保留最近 N 份（启动时与每次执行后清理，只按命名白名单处理 `LogDir` 直系子级中本工具生成的日志，不碰其它文件）。
 - **诊断报告附带的配置指纹**：导出诊断报告会在头部追加构建变体（`standard` / `embedded` / `embedded-only`）、配置来源（`external` / `embedded` / `built-in`）与配置文本 SHA256，便于作者远程判断用户究竟跑的是哪一版 exe、配置是否被改过（不含敏感内容）。
+- **`DiagReportIncludeConfig`**：设为 `true` 后，导出的诊断报告末尾追加一节「生效配置快照」——按 cfg 分区列出全部键的**实际生效值**（解析后的强类型值，不贴 cfg 原文/注释；含任务裁剪结果与各任务默认勾选状态）。用途：玩家发来报告即可核对到底跑的是哪套配置（例如内嵌默认还是外部 cfg 改过哪几项）。默认 `false`，因为快照含本机路径（`GameDir` / `BackupDir` 等），分发者开启后应提示玩家分享前自行确认。
+- **`ObsoleteFiles`**：`RemoveObsoleteFiles` 任务的删除清单（相对游戏目录，逗号分隔）。默认 `wsock32.dll`（上游行为）；mod 有其它遗留旧文件（如旧版客户端残留）可在此追加；显式留空 = 清单为空、任务不删除任何文件。仅接受游戏目录内的相对路径：绝对路径、盘符、含 `..` 越界的条目在解析时告警并跳过，执行时还会再按解析后的真实路径做一次目录包含校验（纵深防御），绝不会删到游戏目录之外。
+- **`FirewallExtraExes`**：`FirewallSetting` 任务的**追加**清单（相对游戏目录，逗号分隔）。固定四项（`GameExeName`、`Resources/clientdx.exe`、`Resources/clientogl.exe`、`Resources/clientxna.exe`）始终保留；自定义客户端或启动器文件名不在其中时在此添加（与既有项重复的条目自动跳过）。生成的规则仍按 `FirewallRulePrefix` 命名并逐条快照，可正常还原。
 - **自定义图像**：`EnableCustomImages=false`（默认）时界面完全使用内置图（`icon.ico` 医生图标 + `soviet.png` 顶栏苏联徽标）。设为 `true` 后，`CustomAppIcon` 替换窗口/任务栏图标、`CustomBannerImage` 替换顶栏徽标；两者可只填其一。路径支持相对 exe 目录与绝对路径，格式为 WPF 可解码的 png/ico/jpg/bmp 等；**留空＝跳过该项（保留内置图，不告警）；仅当路径非空但文件不存在或解码失败时，才回退内置图并在执行日志告警**，不会导致启动失败。窗口图标建议使用 `.ico`（含多尺寸显示最佳），顶栏徽标建议约 1:1 宽高比。修改后需重启程序生效。
-- **配置校验**：未知区/键、无法识别的布尔值、越界数值（`ForegroundLockTimeoutMs <= 0`、`ClientVolumeDefault` 不在 0~1、`RetentionRuns` / `LogRetentionRuns` < 0、`DefaultTheme` 非 Dark/Light、`HomepageUrl` 非 http/https、非法分辨率）都会在日志中告警并保留默认值，不会静默忽略。
+- **配置校验**：未知区/键、无法识别的布尔值、越界数值（`ForegroundLockTimeoutMs <= 0`、`ClientVolumeDefault` 不在 0~1、`RetentionRuns` / `LogRetentionRuns` < 0、`DefaultTheme` 非 Dark/Light、`HomepageUrl` 非 http/https、非法分辨率）都会在日志中告警并保留默认值，不会静默忽略；`ObsoleteFiles` / `FirewallExtraExes` 中的越界或非法路径条目逐条告警并跳过。

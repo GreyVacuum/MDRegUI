@@ -96,6 +96,11 @@ namespace MDRegUI.Config
         public string CustomAppIcon = "";      // 替换 icon.ico（窗口图标）
         public string CustomBannerImage = "";  // 替换 soviet.png（顶栏徽标）
 
+        // ---- [General] 诊断报告：是否附「生效配置快照」----
+        // 默认 false：快照含本机路径（GameDir/BackupDir 等），分享报告前应自知；
+        // 分发整合包排障时可在自己的 cfg 里设为 true。
+        public bool DiagReportIncludeConfig = false;
+
         // ---- [Tasks] 默认勾选 ----
         public Dictionary<string, bool> TaskDefaults = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         // 任务显示/禁用控制（供分发者按需要裁剪任务清单）：
@@ -127,6 +132,18 @@ namespace MDRegUI.Config
         /// InfectedExeCheck 的已知干净文件哈希白名单：文件名（不含路径，不区分大小写）→ 64 位十六进制 SHA256。
         /// </summary>
         public Dictionary<string, string> InfectedExeKnownGoodHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// RemoveObsoleteFiles 要删除的过时文件清单（相对游戏目录，逗号分隔）。
+        /// 默认 wsock32.dll（上游行为）；显式留空=不删任何文件。合法性与越界校验见 ParseGameRelativePaths。
+        /// </summary>
+        public List<string> ObsoleteFiles = new List<string>(new string[] { "wsock32.dll" });
+
+        /// <summary>
+        /// FirewallSetting 额外添加例外的进程（相对游戏目录，逗号分隔），追加在固定四项之后。
+        /// 用于自定义客户端 / 启动器文件名不在默认清单（Resources/clientdx|ogl|xna.exe）的 mod。
+        /// </summary>
+        public List<string> FirewallExtraExes = new List<string>();
 
         // ---- [Brand] 品牌定制（mod / 分发版用）----
         // 留空 = 使用内置四语本地化值（Strings.T），默认行为完全不变。
@@ -305,6 +322,7 @@ namespace MDRegUI.Config
                         "FirewallRulePrefix", "ShowSourceProject", "ShowAuthor", "ShowGitHubLink",
                         "GameDirFromParent", "GameDir",
                         "EnableCustomImages", "CustomAppIcon", "CustomBannerImage",
+                        "DiagReportIncludeConfig",
                     }
                 },
                 {
@@ -327,6 +345,7 @@ namespace MDRegUI.Config
                         "CnCDDrawDllName", "CnCDDrawIniName", "ClientVolumeDefault",
                         "Ra2InstallPathExe", "YrInstallPathExe", "VulnerableAvExes",
                         "DefaultUserName", "InfectedExeKnownGoodHashes",
+                        "ObsoleteFiles", "FirewallExtraExes",
                     }
                 },
                 { "Backup", new List<string> { "RetentionRuns", "LogRetentionRuns", "BackupDir", "LogDir", "AutoBackup", "AutoSaveLog" } },
@@ -399,6 +418,7 @@ namespace MDRegUI.Config
                             // 也不能原样 Trim（会把行尾注释算进路径导致文件找不到）。
                             case "customappicon": CustomAppIcon = StripPathComment(value); break;
                             case "custombannerimage": CustomBannerImage = StripPathComment(value); break;
+                            case "diagreportincludeconfig": DiagReportIncludeConfig = ParseBoolWarn(v, DiagReportIncludeConfig, key, section); break;
                         }
                         break;
                     case "tasks":
@@ -460,6 +480,14 @@ namespace MDRegUI.Config
                             case "infectedexeknowngoodhashes":
                                 ParseKnownGoodHashes(v);
                                 break;
+                            // 两个清单都只接受「游戏目录内的相对路径」：解析阶段就拒绝绝对路径 / 盘符 / '..' 越界，
+                            // 非法条目逐条告警跳过（不静默忽略）。
+                            case "obsoletefiles":
+                                ObsoleteFiles = ParseGameRelativePaths(value, key, section);
+                                break;
+                            case "firewallextraexes":
+                                FirewallExtraExes = ParseGameRelativePaths(value, key, section);
+                                break;
                         }
                         break;
                     case "backup":
@@ -503,6 +531,38 @@ namespace MDRegUI.Config
                 }
             }
             catch (Exception) { return ""; }
+        }
+
+        /// <summary>
+        /// 解析「游戏目录内的相对路径」清单（逗号分隔，用于 ObsoleteFiles / FirewallExtraExes）。
+        /// 拒绝：绝对路径、盘符/冒号、'..' 越界、含引号或通配/重定向符、控制字符；非法条目逐条告警并跳过。
+        /// 反斜杠归一为正斜杠，去重（不区分大小写）。清理类任务不得经由配置越出游戏目录。
+        /// </summary>
+        private List<string> ParseGameRelativePaths(string value, string key, string section)
+        {
+            string body = StripInlineComment(value);
+            var list = new List<string>();
+            if (body.Length == 0) { return list; }
+            foreach (string raw in body.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string entry = raw.Trim().Replace('\\', '/');
+                if (entry.Length == 0) { continue; }
+                bool bad = entry.IndexOf(':') >= 0
+                    || entry.StartsWith("/", StringComparison.Ordinal)
+                    || entry.IndexOfAny(Path.GetInvalidPathChars()) >= 0
+                    || entry.IndexOfAny(new char[] { '"', '\'', '<', '>', '|', '*', '?' }) >= 0
+                    || entry.Any(c => c < 0x20)
+                    || entry.Split('/').Any(seg => seg == "..");
+                if (bad)
+                {
+                    Warnings.Add(string.Format(
+                        "Invalid {0} entry '{1}' (must be a relative path inside the game folder); entry skipped.",
+                        key, raw.Trim()));
+                    continue;
+                }
+                if (!list.Contains(entry, StringComparer.OrdinalIgnoreCase)) { list.Add(entry); }
+            }
+            return list;
         }
 
         /// <summary>

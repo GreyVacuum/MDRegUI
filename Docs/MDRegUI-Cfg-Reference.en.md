@@ -41,6 +41,7 @@ edits to adapt the tool — **no source code changes required**.
 | `FirewallRulePrefix` | Firewall rule names created / restored by prefix | None |
 | `ShowSourceProject` | Visibility of the top-bar "Source project: Mo3RegUI (GPLv3)" link (click opens the upstream repo); default `true` | None |
 | `ShowAuthor` / `ShowGitHubLink` | Visibility of the top-bar author text / bottom GitHub button (each independent; LICENSE & docs always ship) | None |
+| `DiagReportIncludeConfig` | Append an "effective configuration snapshot" (actual values of all keys) to the exported diagnostic report; default `false`; the snapshot contains local paths (`GameDir` etc.) | None (invalid value falls back to false with a warning) |
 | `GameDirFromParent` | Game-directory locating switch: `false` (default) = exe dir is the game dir; `true` = locate the game root above the exe via `GameDir` (for when the exe sits in a game subfolder) | None (invalid value falls back to false with a warning) |
 | `GameDir` | When `GameDirFromParent=true`, the game root relative to the exe: `..` one level up / `../..` two levels / absolute path; empty defaults to `..`. Backups/logs stay next to the exe and are unaffected | `..` |
 | `EnableCustomImages` | Custom-image master switch (default `false` = built-in images) | None (invalid value falls back to false with a warning) |
@@ -51,9 +52,11 @@ edits to adapt the tool — **no source code changes required**.
 | `CnCDDrawDllName` / `CnCDDrawIniName` | Renderer deployment & RemoveZoneIdentifier | None |
 | `ClientVolumeDefault` | ClientVolume rewrite value when invalid (0–1) | None |
 | `DefaultUserName` | Fallback nickname for the UserName task (used when the Windows username is unusable; printable ASCII only; empty = built-in `NewPlayer`) | Empty |
+| `ObsoleteFiles` | Files the RemoveObsoleteFiles task deletes (comma-separated, relative to the game folder); default `wsock32.dll`; explicitly empty = delete nothing | Out-of-tree / absolute / drive-letter entries warn and are skipped |
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg InstallPath targets | None |
 | `VulnerableAvExes` | FalsePositive / InfectedExeCheck / DisinfectParite file list (**comma**-separated, empty items filtered; the latter two append the game/launcher exes to the scan; legacy semicolon-separated configs still work — when the line has no comma it is split on semicolons; `;`/`#` are comment markers — do not use as separators) | None |
 | `InfectedExeKnownGoodHashes` | InfectedExeCheck known-good hash whitelist (`name=SHA256`, `;`-separated, hash must be 64 hex chars) | Empty |
+| `FirewallExtraExes` | Extra programs the FirewallSetting task allows (comma-separated, relative to the game folder); appended after the fixed four (`GameExeName` and `Resources/clientdx|ogl|xna.exe`); empty = none | Out-of-tree / absolute / drive-letter entries warn and are skipped |
 | `RetentionRuns` | Restore dialog batch cleanup on startup & after runs | None |
 | `LogRetentionRuns` | Automatic log retention: keep only the newest N tool-generated logs (`0` = keep all, default); cleaned on startup and after each run | None |
 | `BackupDir` | Backup batch root directory (relative to exe dir or absolute; empty/invalid falls back to `RegDatas/Backup`) | `RegDatas/Backup` |
@@ -91,6 +94,7 @@ FirewallRulePrefix=MDRegUI
 ShowSourceProject=true
 ShowAuthor=true
 ShowGitHubLink=true
+DiagReportIncludeConfig=false
 ; Game-directory locating (enable when the exe sits in a game subfolder; search upward)
 GameDirFromParent=false
 GameDir=..
@@ -142,6 +146,8 @@ Ra2InstallPathExe=RA2.EXE
 YrInstallPathExe=RA2MD.EXE
 VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxwnd.dll
 InfectedExeKnownGoodHashes=
+ObsoleteFiles=wsock32.dll
+FirewallExtraExes=
 
 [Backup]
 RetentionRuns=0
@@ -236,6 +242,9 @@ AutoSaveLog=true
 - **`DefaultUserName`**: fallback nickname written by the UserName task when the Windows username is unusable (e.g. a non-ASCII name filtered to empty); printable ASCII only; empty keeps upstream `NewPlayer`. Clients that already have `MultiPlayer/Handle` are never overwritten.
 - **`LogRetentionRuns`**: `0` (default) keeps all logs forever; `N` keeps only the newest N (cleaned on startup and after each run; only files in `LogDir`'s direct children matching the tool's log-name whitelist are touched).
 - **Config fingerprint in the diagnostic report**: the report header now appends the build variant (`standard` / `embedded` / `embedded-only`), config source (`external` / `embedded` / `built-in`) and the config text's SHA256, so the author can tell remotely which exe a user runs and whether the config was modified (no sensitive content).
+- **`DiagReportIncludeConfig`**: when set to `true`, the exported diagnostic report ends with an "effective configuration snapshot" section — all keys grouped by cfg section with their **actual effective values** (parsed typed values, not the raw cfg text/comments; task-trimming state and each task's default check state included). Use it when a player's report should show exactly which configuration ran (e.g. built-in embedded defaults vs. an edited external cfg). Default `false`, since the snapshot contains local paths (`GameDir` / `BackupDir` etc.); distributors who enable it should tell players to review before sharing.
+- **`ObsoleteFiles`**: deletion list of the `RemoveObsoleteFiles` task (comma-separated, relative to the game folder). Default `wsock32.dll` (upstream behaviour); add other legacy leftovers (old client remnants etc.) here; explicitly empty = empty list, the task deletes nothing. Only relative paths inside the game folder are accepted: absolute paths, drive letters and entries containing `..` warn and are skipped at parse time, and the task re-checks path containment against the resolved game folder before deleting (defence in depth) — it can never delete outside the game folder.
+- **`FirewallExtraExes`**: **extra** list for the `FirewallSetting` task (comma-separated, relative to the game folder). The fixed four (`GameExeName`, `Resources/clientdx.exe`, `Resources/clientogl.exe`, `Resources/clientxna.exe`) are always kept; add custom client or launcher names here (duplicates of existing entries are skipped). Rules are still named after `FirewallRulePrefix` and snapshotted individually, so they restore normally.
 - **Custom images**: `EnableCustomImages=false` (default) uses built-in images
   exclusively (`icon.ico` doctor icon + `soviet.png` top-bar emblem). When set to
   `true`, `CustomAppIcon` replaces the window/taskbar icon and `CustomBannerImage`
@@ -248,4 +257,5 @@ AutoSaveLog=true
   numbers (`ForegroundLockTimeoutMs <= 0`, `ClientVolumeDefault` outside 0..1,
   `RetentionRuns` / `LogRetentionRuns` < 0, `DefaultTheme` not Dark/Light,
   `HomepageUrl` not http/https, invalid resolutions) produce a warning in the log and keep
-  the built-in default instead of failing silently.
+  the built-in default instead of failing silently. Out-of-tree / invalid entries in
+  `ObsoleteFiles` / `FirewallExtraExes` warn individually and are skipped.

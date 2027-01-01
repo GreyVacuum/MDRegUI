@@ -213,6 +213,18 @@ MDRegUI.cfg 存在 → 逐键解析（现状行为完全不变）；外部缺失
 
 安全考量：`HomepageUrl` 只接受 `http`/`https`（拒绝 `file:` 等自定义协议被 `Process.Start` 打开）；`SourceProjectUri`（上游 Mo3RegUI 链接）保持固定不可改写（GPL 归属，`ShowSourceProject` 仍可隐藏）。审查矩阵 **73/73 PASS**。
 
+### 作者向 cfg 扩展（第二轮）：排障快照 + 可定制清单（2027-01-01）
+
+继续按分发作者需要新增 3 个 cfg 键（白名单 71 → 74，模板生效 66 → 69）：
+
+| 键 | 默认 | 行为 |
+|---|---|---|
+| `[General] DiagReportIncludeConfig` | `false` | 导出诊断报告时末尾附「生效配置快照」节：全部键的实际生效值（强类型解析结果，不贴 cfg 原文），含任务裁剪状态与各任务默认勾选；含本机路径故默认关 |
+| `[TaskParams] ObsoleteFiles` | `wsock32.dll` | RemoveObsoleteFiles 的删除清单（逗号分隔，相对游戏目录）；显式留空=不删任何文件 |
+| `[TaskParams] FirewallExtraExes` | 空 | FirewallSetting 的追加例外进程清单（逗号分隔，相对游戏目录）；固定四项始终保留，重复项跳过 |
+
+安全考量：两个清单键仅接受「游戏目录内的相对路径」——解析期即拒绝绝对路径、盘符、`..` 越界、引号/通配/控制字符（逐条告警跳过，不静默忽略），`RemoveObsoleteFiles` 执行时再按解析后的真实路径做一次目录包含校验（纵深防御）；`FirewallExtraExes` 生成规则仍按 `FirewallRulePrefix` 命名并逐条快照，可正常还原。顺带修正 cfg/文档中 `Language` 注释漏列 `ru`。新增四语文案 1 键（`DiagConfigSnapshot`）。审查矩阵 **76/76 PASS**。
+
 ## 许可证声明
 
 本程序为自由软件：你可以根据自由软件基金会发布的 GNU 通用公共许可证条款（许可证第 3 版，或你选择的任何更新版本）重新分发和 / 或修改它。本程序的发布出于实用目的，但**不作任何担保**；亦不暗含对适销性或特定用途适用性的担保。详情请参阅 GNU 通用公共许可证。

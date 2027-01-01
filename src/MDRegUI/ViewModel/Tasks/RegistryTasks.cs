@@ -344,7 +344,18 @@ namespace MDRegUI.ViewModel.Tasks
                 Path.Combine(ctx.GameDir, "Resources", "clientxna.exe"),
             };
             // 启动器 exe 也在列（上游用 LauncherExeName 参与？——上游列表不含 Launcher；保持上游行为）
-            foreach (string exePath in exePaths)
+            // cfg [TaskParams] FirewallExtraExes 追加自定义客户端/启动器（相对游戏目录，已过滤引号等危险字符）。
+            // 追加而非替换：固定四项始终保留；与既有项重复（忽略大小写）的条目跳过，避免重复规则。
+            var allExePaths = new System.Collections.Generic.List<string>(exePaths);
+            foreach (string rel in AppConfig.Current.FirewallExtraExes)
+            {
+                string extra = Path.Combine(ctx.GameDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                if (!allExePaths.Any(p => string.Equals(p, extra, StringComparison.OrdinalIgnoreCase)))
+                {
+                    allExePaths.Add(extra);
+                }
+            }
+            foreach (string exePath in allExePaths)
             {
                 foreach (string direction in new string[] { "in", "out" })
                 {

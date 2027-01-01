@@ -465,6 +465,18 @@ namespace MDRegUI.ViewModel
                 if (m.Text.Length > 0) { sb.AppendLine("- " + icon + " " + m.Text); }
             }
 
+            // 可选：附生效配置快照（cfg [General] DiagReportIncludeConfig=true 时才加，默认关）。
+            // 只列强类型字段的实际生效值（不贴 cfg 原文/注释），便于作者远程核对玩家到底跑的是什么配置。
+            if (AppConfig.Current.DiagReportIncludeConfig)
+            {
+                sb.AppendLine();
+                sb.AppendLine("## " + Strings.T("DiagConfigSnapshot"));
+                sb.AppendLine();
+                sb.AppendLine("```ini");
+                sb.AppendLine(BuildConfigSnapshot());
+                sb.AppendLine("```");
+            }
+
             var dialog = new Microsoft.Win32.SaveFileDialog();
             dialog.FileName = this.FilePrefix + "-Diag-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".md";
             dialog.Filter = "Markdown (*.md)|*.md";
@@ -483,6 +495,80 @@ namespace MDRegUI.ViewModel
                 }
             }
         }
+
+        /// <summary>
+        /// 生成「生效配置快照」（诊断报告用）：按 cfg 分区列出强类型字段的实际生效值。
+        /// 只输出解析后的值（不复制 cfg 原文/注释）；空字符串表示未覆盖、使用内置默认。
+        /// </summary>
+        private static string BuildConfigSnapshot()
+        {
+            var c = AppConfig.Current;
+            var sb = new StringBuilder();
+            sb.AppendLine("[Brand]");
+            sb.AppendLine("AppTitle=" + c.AppTitle);
+            sb.AppendLine("WindowTitle=" + c.WindowTitle);
+            sb.AppendLine("AppSubtitle=" + c.AppSubtitle);
+            sb.AppendLine("AuthorDisplay=" + c.AuthorDisplay);
+            sb.AppendLine("AppDisplayName=" + c.AppDisplayName);
+            sb.AppendLine("HomepageUrl=" + c.HomepageUrl);
+            sb.AppendLine("HomepageLabel=" + c.HomepageLabel);
+            sb.AppendLine("[General]");
+            sb.AppendLine("Language=" + c.Language);
+            sb.AppendLine("DefaultTheme=" + c.DefaultTheme);
+            sb.AppendLine("GameName=" + c.GameName);
+            sb.AppendLine("LauncherExeName=" + c.LauncherExeName);
+            sb.AppendLine("GameExeName=" + c.GameExeName);
+            sb.AppendLine("SecondaryGameExeName=" + c.SecondaryGameExeName);
+            sb.AppendLine("GameConfigIniName=" + c.GameConfigIniName);
+            sb.AppendLine("RequireBlowfishRegistration=" + B(c.RequireBlowfishRegistration));
+            sb.AppendLine("CheckNonAsciiUsername=" + B(c.CheckNonAsciiUsername));
+            sb.AppendLine("FirewallRulePrefix=" + c.FirewallRulePrefix);
+            sb.AppendLine("ShowSourceProject=" + B(c.ShowSourceProject));
+            sb.AppendLine("ShowAuthor=" + B(c.ShowAuthor));
+            sb.AppendLine("ShowGitHubLink=" + B(c.ShowGitHubLink));
+            sb.AppendLine("GameDirFromParent=" + B(c.GameDirFromParent));
+            sb.AppendLine("GameDir=" + c.GameDir);
+            sb.AppendLine("EnableCustomImages=" + B(c.EnableCustomImages));
+            sb.AppendLine("CustomAppIcon=" + c.CustomAppIcon);
+            sb.AppendLine("CustomBannerImage=" + c.CustomBannerImage);
+            sb.AppendLine("DiagReportIncludeConfig=" + B(c.DiagReportIncludeConfig));
+            sb.AppendLine("[TaskParams]");
+            sb.AppendLine("MaxGameResolution=" + c.MaxGameResolution);
+            sb.AppendLine("FallbackGameResolution=" + c.FallbackGameResolution);
+            sb.AppendLine("ForegroundLockTimeoutMs=" + c.ForegroundLockTimeoutMs);
+            sb.AppendLine("CnCDDrawDllName=" + c.CnCDDrawDllName);
+            sb.AppendLine("CnCDDrawIniName=" + c.CnCDDrawIniName);
+            sb.AppendLine("ClientVolumeDefault=" + c.ClientVolumeDefault.ToString(CultureInfo.InvariantCulture));
+            sb.AppendLine("Ra2InstallPathExe=" + c.Ra2InstallPathExe);
+            sb.AppendLine("YrInstallPathExe=" + c.YrInstallPathExe);
+            sb.AppendLine("DefaultUserName=" + c.DefaultUserName);
+            sb.AppendLine("VulnerableAvExes=" + string.Join(",", c.VulnerableAvExes));
+            sb.AppendLine("ObsoleteFiles=" + string.Join(",", c.ObsoleteFiles));
+            sb.AppendLine("FirewallExtraExes=" + string.Join(",", c.FirewallExtraExes));
+            sb.AppendLine("InfectedExeKnownGoodHashes="
+                + string.Join(";", c.InfectedExeKnownGoodHashes.Select(kv => kv.Key + "=" + kv.Value)));
+            sb.AppendLine("[Backup]");
+            sb.AppendLine("RetentionRuns=" + c.RetentionRuns);
+            sb.AppendLine("LogRetentionRuns=" + c.LogRetentionRuns);
+            sb.AppendLine("BackupDir=" + c.BackupDir);
+            sb.AppendLine("LogDir=" + c.LogDir);
+            sb.AppendLine("AutoBackup=" + B(c.AutoBackup));
+            sb.AppendLine("AutoSaveLog=" + B(c.AutoSaveLog));
+            sb.AppendLine("[Tasks]");
+            sb.AppendLine("EnableTaskTrimming=" + B(c.EnableTaskTrimming));
+            sb.AppendLine("EnabledTasks=" + string.Join(",", c.EnabledTasks));
+            sb.AppendLine("DisabledTasks=" + string.Join(",", c.DisabledTasks));
+            foreach (var def in TaskCatalog.All)
+            {
+                string state = B(c.GetTaskDefault(def.Id));
+                if (c.IsTaskDisabled(def.Id)) { state += " (disabled)"; }
+                if (!c.IsTaskVisible(def.Id)) { state += " (hidden)"; }
+                sb.AppendLine(def.Id + "=" + state);
+            }
+            return sb.ToString().TrimEnd();
+        }
+
+        private static string B(bool value) { return value ? "true" : "false"; }
 
         private void AutoSaveLog()
         {
