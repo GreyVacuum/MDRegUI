@@ -189,11 +189,13 @@ MDRegUI.cfg 存在 → 逐键解析（现状行为完全不变）；外部缺失
 |---|---|---|
 | `Release`（及 `Debug`） | **标准版 · 必须外部** | exe 不含内嵌 cfg（编译常量 `NO_EMBED_CFG`）；外部 MDRegUI.cfg 缺失即拒绝启动（弹窗提示；`/silent` 下写 `Logs\MDRegUI-config-required.log` 并以退出码 2 退出） |
 | `ReleaseEmbed` | **内嵌版 · 特殊** | exe 内嵌默认 cfg（`EmbedCfg=true`）；外部优先，缺失回退内嵌只读默认值并日志提示 |
+| `ReleaseEmbedOnly` | **纯内嵌版 · 锁死** | exe 内嵌默认 cfg（`DefineConstants` 含 `EMBED_CFG_ONLY`）；外部 MDRegUI.cfg 存在也一律忽略（不读不解析），日志提示外部 cfg 已被忽略 |
 
 机制：`csproj` 以 `EmbedCfg` 属性（默认 `false`）控制 `<EmbeddedResource>` 是否参与编译，
 未内嵌（`EmbedCfg != true`）时定义 `NO_EMBED_CFG`；`AppConfig` 在外部缺失时置
-`FatalError`（不回退内置字段默认值），`App.OnStartup` 拦截并终止。新增四语文案 2 键。
-审查矩阵 **71/71 PASS**。
+`FatalError`（不回退内置字段默认值），`App.OnStartup` 拦截并终止。纯内嵌版额外定义
+`EMBED_CFG_ONLY`，`AppConfig.Load` 走独立分支只读内嵌资源（`TryReadEmbeddedCfg` 抽取共用）。
+新增四语文案 2 键。审查矩阵 **72/72 PASS**。
 
 ## 许可证声明
 

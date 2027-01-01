@@ -47,6 +47,16 @@
     <WarningLevel>4</WarningLevel>
     <EmbedCfg>true</EmbedCfg>
   </PropertyGroup>
+  <!-- 纯内嵌版（特殊 · 锁死）：只读内嵌配置，外部 MDRegUI.cfg 存在也一律忽略（EMBED_CFG_ONLY）。 -->
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'ReleaseEmbedOnly|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\ReleaseEmbedOnly\</OutputPath>
+    <DefineConstants>TRACE;EMBED_CFG_ONLY</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <EmbedCfg>true</EmbedCfg>
+  </PropertyGroup>
   <!-- 标准版（不内嵌）：定义 NO_EMBED_CFG，AppConfig 在外部 cfg 缺失时直接报致命错误
        拒绝启动（而非回退内置字段默认值）。必须在配置属性组之后评估（EmbedCfg 已定型）。 -->
   <PropertyGroup Condition=" '$(EmbedCfg)' != 'true' ">

@@ -213,12 +213,15 @@ special variant exposed as the `ReleaseEmbed` configuration:
 |---|---|---|
 | `Release` (and `Debug`) | **standard - external required** | No embedded cfg (`NO_EMBED_CFG` define); missing external MDRegUI.cfg refuses to start (message box; under `/silent` writes `Logs\MDRegUI-config-required.log` and exits with code 2) |
 | `ReleaseEmbed` | **embedded - special** | Default cfg embedded in the exe (`EmbedCfg=true`); external cfg wins, missing external falls back to the embedded read-only defaults with a log hint |
+| `ReleaseEmbedOnly` | **pure embedded - locked** | Default cfg embedded in the exe (`DefineConstants` includes `EMBED_CFG_ONLY`); any external MDRegUI.cfg is ignored even if present (never read or parsed), with a log hint that it was ignored |
 
 Mechanism: `csproj` gates the `<EmbeddedResource>` item with the `EmbedCfg` property
 (default `false`); when not embedded (`EmbedCfg != true`) it defines `NO_EMBED_CFG`.
 `AppConfig` sets `FatalError` when the external file is missing (never silently falls
-back to field defaults) and `App.OnStartup` blocks startup. Two strings added in all
-four languages. Audit matrix **71/71 PASS**.
+back to field defaults) and `App.OnStartup` blocks startup. The pure-embedded variant
+additionally defines `EMBED_CFG_ONLY`: `AppConfig.Load` takes a separate branch that
+reads only the embedded resource (shared via `TryReadEmbeddedCfg`). Two strings added
+in all four languages. Audit matrix **72/72 PASS**.
 
 ## License Notice
 

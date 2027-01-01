@@ -40,7 +40,7 @@ MDRegUI is a one-click tool for RA2/YR mod packs and players: it writes game reg
 
 - Open `MDRegUI.sln` in Visual Studio 2019/2022, target **.NET Framework 4.0 / AnyCPU**.
 - **Zero NuGet dependencies** (localization tables and INI parser are embedded).
-- Build variants: `Release` (and `Debug`) = **standard** (no embedded cfg; external `MDRegUI.cfg` must ship beside the exe or the tool refuses to start); `ReleaseEmbed` = **embedded** (special; default cfg compiled into the exe, read-only fallback when the external file is missing).
+- Build variants: `Release` (and `Debug`) = **standard** (no embedded cfg; external `MDRegUI.cfg` must ship beside the exe or the tool refuses to start); `ReleaseEmbed` = **embedded** (external wins; falls back to embedded read-only defaults when missing); `ReleaseEmbedOnly` = **pure embedded** (embedded cfg only; any external `MDRegUI.cfg` is ignored even if present).
 - Note: recent VS2022 installs no longer ship the .NET Framework 4.0 targeting pack. If you get `MSB3644`, first install the **.NET Framework 4.0 Targeting Pack** (or the `Microsoft.NETFramework.ReferenceAssemblies.net40` NuGet package); the project then builds normally.
 
 ## Configuration

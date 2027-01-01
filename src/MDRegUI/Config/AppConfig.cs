@@ -28,6 +28,17 @@ namespace MDRegUI.Config
             true;
 #endif
 
+        /// <summary>
+        /// 纯内嵌版（ReleaseEmbedOnly，csproj 定义 EMBED_CFG_ONLY）为 true：
+        /// 配置只读 exe 内嵌资源，外部 MDRegUI.cfg 存在也一律忽略（不读、不解析）。
+        /// </summary>
+        public static readonly bool IgnoresExternalConfig =
+#if EMBED_CFG_ONLY
+            true;
+#else
+            false;
+#endif
+
         /// <summary>加载期致命错误：非空表示不得继续启动（目前仅 B 版缺少外部 cfg 时产生）。</summary>
         public string FatalError { get; private set; }
 
@@ -118,14 +129,22 @@ namespace MDRegUI.Config
             cfg.Warnings = new List<string>();
             string path = Path.Combine(basePath, "MDRegUI.cfg");
 
-            // 配置来源优先级（方案 A'：嵌入默认 + 外部优先覆盖）：
-            //   1) 外部 MDRegUI.cfg（exe 同目录）存在 → 逐键解析，现状行为完全不变；
-            //   2) 外部缺失 → 回退 exe 内嵌的默认配置（编译时 EmbeddedResource 打入，
-            //      清单资源名 MDRegUI.cfg）——单文件分发也能按发行默认启动；
-            //   3) 两处都不可用（嵌入资源异常缺失）→ 全部内置默认值并警告。
-            // 外部 cfg 永远是唯一可编辑入口；嵌入那份只读、不写盘。
+            // 配置来源（三种编译变体，见 csproj 配置分类）：
+            //   标准版（Release / Debug）    : 外部 MDRegUI.cfg 必须存在，缺失致命（NO_EMBED_CFG）；
+            //   内嵌版（ReleaseEmbed）       : 外部优先，缺失回退 exe 内嵌默认值；
+            //   纯内嵌版（ReleaseEmbedOnly） : 只读内嵌资源，外部文件存在也一律不读（EMBED_CFG_ONLY）。
+            // 内嵌资源编译时打入（EmbeddedResource，清单资源名 MDRegUI.cfg），只读、不写盘。
             string text;
             Encoding detected;
+#if EMBED_CFG_ONLY
+            // 纯内嵌版：配置完全由发行固化在 exe 内，外部 MDRegUI.cfg 被忽略。
+            if (!TryReadEmbeddedCfg(cfg, out text, out detected))
+            {
+                Current = cfg;
+                return;
+            }
+            cfg.Warnings.Add("External MDRegUI.cfg is ignored by this build; using embedded default config.");
+#else
             if (File.Exists(path))
             {
                 // 用编码探测重载：玩家用记事本把 cfg 存成 ANSI/GBK 时，中文 GameName /
@@ -153,35 +172,15 @@ namespace MDRegUI.Config
                 Current = cfg;
                 return;
 #else
-                Stream embedded = null;
-                try
+                if (!TryReadEmbeddedCfg(cfg, out text, out detected))
                 {
-                    embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream(EmbeddedCfgName);
-                    if (embedded == null)
-                    {
-                        cfg.Warnings.Add("MDRegUI.cfg not found and no embedded default; using built-in defaults.");
-                        Current = cfg;
-                        return;
-                    }
-                    using (var ms = new MemoryStream())
-                    {
-                        embedded.CopyTo(ms);
-                        text = IniDocument.ReadBytes(ms.ToArray(), out detected);
-                    }
-                    cfg.Warnings.Add("MDRegUI.cfg not found; using embedded default config (place MDRegUI.cfg beside the exe to customize).");
-                }
-                catch (Exception ex)
-                {
-                    cfg.Warnings.Add("Embedded default config could not be read (" + ex.Message + "); using built-in defaults.");
                     Current = cfg;
                     return;
                 }
-                finally
-                {
-                    if (embedded != null) { embedded.Dispose(); }
-                }
+                cfg.Warnings.Add("MDRegUI.cfg not found; using embedded default config (place MDRegUI.cfg beside the exe to customize).");
 #endif
             }
+#endif
 
             IniDocument ini;
             try
@@ -217,6 +216,41 @@ namespace MDRegUI.Config
 
             Current = cfg;
         }
+
+#if !NO_EMBED_CFG
+        /// <summary>从 exe 内嵌清单资源读取默认配置文本（内嵌版 / 纯内嵌版共用）。
+        /// 资源缺失或读取失败时记警告并返回 false（调用方回退内置字段默认值）。</summary>
+        private static bool TryReadEmbeddedCfg(AppConfig cfg, out string text, out Encoding detected)
+        {
+            text = null;
+            detected = null;
+            Stream embedded = null;
+            try
+            {
+                embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream(EmbeddedCfgName);
+                if (embedded == null)
+                {
+                    cfg.Warnings.Add("MDRegUI.cfg not found and no embedded default; using built-in defaults.");
+                    return false;
+                }
+                using (var ms = new MemoryStream())
+                {
+                    embedded.CopyTo(ms);
+                    text = IniDocument.ReadBytes(ms.ToArray(), out detected);
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                cfg.Warnings.Add("Embedded default config could not be read (" + ex.Message + "); using built-in defaults.");
+                return false;
+            }
+            finally
+            {
+                if (embedded != null) { embedded.Dispose(); }
+            }
+        }
+#endif
 
         private static Dictionary<string, List<string>> BuildKnownKeys()
         {
