@@ -272,10 +272,10 @@ added in all four languages (`DiagConfigSnapshot`). Audit matrix **76/76 PASS**.
 | `[General] WindowSize` | `960x640` | Initial window size (`WxH`): raised to the layout minimum `860x520`, clamped to the screen work area; invalid format warns and keeps the default |
 
 Whitelist 74 -> 75, active template 69 -> 70, one new string in all four languages
-(`DiagConfigWarnings`). Audit matrix **78/78 PASS**. Backup compression was evaluated and
-deferred: it touches `BackupStore` / `RestoreService` preflight / `CleanupService` and needs
-a real-Windows regression pass; it could break the restore safety net, so it deserves a
-dedicated round.
+(`DiagConfigWarnings`). Audit matrix **78/78 PASS**. Backup compression was evaluated and rejected: snapshots are almost all a few KB of INI
+files (only `ddraw.dll`/exe are somewhat larger), so the expected gain is negligible and
+does not justify touching `BackupStore` / `RestoreService` preflight / `CleanupService` or
+risking the restore safety net; use `[Backup] RetentionRuns=N` to cap disk usage.
 
 ## License Notice
 

@@ -232,7 +232,7 @@ MDRegUI.cfg 存在 → 逐键解析（现状行为完全不变）；外部缺失
 | 诊断报告「配置加载警告」节（无新键） | 始终附带 | cfg 加载期告警（未知区/键、非法布尔、越界值、路径清单被跳过项）在诊断报告头部单独成节；此前只出现在主界面日志，玩家发报告时丢失。文案只含键名与错误值 |
 | `[General] WindowSize` | `960x640` | 窗口初始尺寸（`WxH`）：下限夹到布局最小 `860x520`，上限夹到屏幕工作区；格式非法告警并保留默认 |
 
-白名单 74 → 75，模板生效 69 → 70，四语新增 1 键（`DiagConfigWarnings`）。审查矩阵 **78/78 PASS**。备份压缩经评估暂不做：会改动 `BackupStore` / `RestoreService` 预检 / `CleanupService` 三层且需 Windows 实机回归，易破坏还原安全网，单独立项更稳。
+白名单 74 → 75，模板生效 69 → 70，四语新增 1 键（`DiagConfigWarnings`）。审查矩阵 **78/78 PASS**。备份压缩经评估定为不做：快照对象几乎全是几 KB 的 ini（仅 `ddraw.dll`/exe 略大），理论收益极小，不值得为其改动 `BackupStore` / `RestoreService` 预检 / `CleanupService` 并冒破坏还原安全网的风险；需要控占用时用 `[Backup] RetentionRuns=N` 保留最近 N 份即可。
 
 ## 许可证声明
 
