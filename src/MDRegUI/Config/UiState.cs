@@ -14,6 +14,7 @@ namespace MDRegUI.Config
         public static UiState Current { get; private set; }
 
         public string Theme = "Dark";                    // Dark | Light
+        public bool HasTheme = false;                    // MDRegUI.ini 是否已有主题记录（决定是否采用 cfg DefaultTheme）
         public string Language = "auto";                 // auto | zh-Hans | zh-Hant | en | ru
         // null = 未记忆（使用 cfg 默认值）；true/false = 玩家手动选择过
         public bool? AutoBackup = null;
@@ -37,7 +38,7 @@ namespace MDRegUI.Config
                 {
                     var ini = IniDocument.Parse(IniDocument.ReadFile(state.path));
                     string theme = ini["UiState", "Theme"];
-                    if (theme == "Dark" || theme == "Light") { state.Theme = theme; }
+                    if (theme == "Dark" || theme == "Light") { state.Theme = theme; state.HasTheme = true; }
                     string lang = ini["UiState", "Language"];
                     if (lang == "auto" || lang == "zh-Hans" || lang == "zh-Hant" || lang == "en" || lang == "ru") { state.Language = lang; }
                     string autoBak = ini["UiState", "AutoBackup"];

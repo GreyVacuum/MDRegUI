@@ -104,7 +104,12 @@ namespace MDRegUI
                 return;
             }
 
-            // 主题
+            // 主题：玩家切换过（MDRegUI.ini 有 Theme 记录）以玩家为准；
+            // 首次启动无记录时采用 cfg [General] DefaultTheme（分发作者可定浅色默认）。
+            if (!UiState.Current.HasTheme)
+            {
+                UiState.Current.Theme = AppConfig.Current.DefaultTheme;
+            }
             ThemeManager.Apply(UiState.Current.Theme);
 
             // 游戏目录校验：默认 exe 所在目录即游戏目录；若 cfg 开启 GameDirFromParent，

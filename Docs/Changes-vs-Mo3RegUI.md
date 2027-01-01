@@ -197,6 +197,22 @@ MDRegUI.cfg 存在 → 逐键解析（现状行为完全不变）；外部缺失
 `EMBED_CFG_ONLY`，`AppConfig.Load` 走独立分支只读内嵌资源（`TryReadEmbeddedCfg` 抽取共用）。
 新增四语文案 2 键。审查矩阵 **72/72 PASS**。
 
+### 作者向 cfg 扩展：分发定制键 + 维护支持指纹（2027-01-01）
+
+按「分发作者 / 工具维护作者」两类诉求新增 5 个 cfg 键（白名单 66 → 71，模板生效 61 → 66）：
+
+| 键 | 默认 | 行为 |
+|---|---|---|
+| `[General] DefaultTheme` | `Dark` | 首次启动（`MDRegUI.ini` 无 `Theme` 记录）时的主题：`Dark`/`Light`；玩家切换后以记忆为准 |
+| `[TaskParams] DefaultUserName` | 空=`NewPlayer` | UserName 任务在 Windows 用户名不可用时的兜底昵称（仅保留可打印 ASCII） |
+| `[Brand] HomepageUrl` | 空=内置仓库地址 | 底部主页按钮目标链接（仅接受绝对 http/https，非法告警并保留内置） |
+| `[Brand] HomepageLabel` | 空=随语言内置文字 | 底部主页按钮文字 |
+| `[Backup] LogRetentionRuns` | `0`=永久 | 日志自动保留：仅保留最近 N 份本工具日志（启动与每次执行后清理，复用命名白名单与二次安全校验） |
+
+同时（维护支持向，不需配置键）：导出诊断报告头部追加**构建变体**（standard / embedded / embedded-only）、**配置来源**（external / embedded / built-in）与**配置文本 SHA256**，便于作者远程判断用户运行的 exe 版本与配置是否被改动；新增四语文案 3 键。
+
+安全考量：`HomepageUrl` 只接受 `http`/`https`（拒绝 `file:` 等自定义协议被 `Process.Start` 打开）；`SourceProjectUri`（上游 Mo3RegUI 链接）保持固定不可改写（GPL 归属，`ShowSourceProject` 仍可隐藏）。审查矩阵 **73/73 PASS**。
+
 ## 许可证声明
 
 本程序为自由软件：你可以根据自由软件基金会发布的 GNU 通用公共许可证条款（许可证第 3 版，或你选择的任何更新版本）重新分发和 / 或修改它。本程序的发布出于实用目的，但**不作任何担保**；亦不暗含对适销性或特定用途适用性的担保。详情请参阅 GNU 通用公共许可证。

@@ -127,7 +127,7 @@ namespace MDRegUI.View
             this.BtnCleanup.Content = Strings.T("BtnCleanup");
             this.BtnRun.Content = this.viewModel.RunButtonText;
             this.BtnRestore.Content = Strings.T("BtnRestore");
-            this.LblGitHub.Text = Strings.T("BtnGitHub");
+            this.LblGitHub.Text = this.viewModel.GitHubLabel;
             this.BtnGitHub.Visibility = this.viewModel.ShowGitHubLink ? Visibility.Visible : Visibility.Collapsed;
             this.BtnTheme.ToolTip = Strings.T("ThemeTooltip");
             this.CmbLanguage.ToolTip = Strings.T("LangTooltip");

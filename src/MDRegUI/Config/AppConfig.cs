@@ -39,8 +39,29 @@ namespace MDRegUI.Config
             false;
 #endif
 
-        /// <summary>加载期致命错误：非空表示不得继续启动（目前仅 B 版缺少外部 cfg 时产生）。</summary>
+        /// <summary>加载期致命错误：非空表示不得继续启动（目前仅标准版缺少外部 cfg 时产生）。</summary>
         public string FatalError { get; private set; }
+
+        /// <summary>编译变体标识（诊断报告用）：standard / embedded / embedded-only。</summary>
+        public static string BuildVariant
+        {
+            get
+            {
+#if EMBED_CFG_ONLY
+                return "embedded-only";
+#elif NO_EMBED_CFG
+                return "standard";
+#else
+                return "embedded";
+#endif
+            }
+        }
+
+        /// <summary>配置来源（诊断报告用）：external / embedded / built-in。</summary>
+        public string ConfigSource = "built-in";
+
+        /// <summary>已加载配置文本的 SHA256（UTF-8 归一化，诊断报告用）；未加载成功时为空。</summary>
+        public string ConfigHash = "";
 
         public static AppConfig Current { get; private set; }
 
@@ -48,6 +69,9 @@ namespace MDRegUI.Config
 
         // ---- [General] ----
         public string Language = "auto";
+        // 首次启动（MDRegUI.ini 尚无 Theme 记录）时的默认主题：Dark / Light。
+        // 玩家切换主题后记入 MDRegUI.ini，以玩家选择为准（与 AutoBackup 的 UiState 优先语义一致）。
+        public string DefaultTheme = "Dark";
         public string GameName = "RA2-MD";
         public string LauncherExeName = "RA2MD.exe";
         public string GameExeName = "gamemd.exe";
@@ -96,6 +120,9 @@ namespace MDRegUI.Config
             "cncnet5.dll", "ares.dll", "Phobos.dll", "Syringe.exe", "Resources/ddraw_dxwnd.dll",
         });
 
+        /// <summary>UserName 任务在无法从 Windows 用户名得到可用昵称时的兜底昵称；留空=内置 NewPlayer。</summary>
+        public string DefaultUserName = "";
+
         /// <summary>
         /// InfectedExeCheck 的已知干净文件哈希白名单：文件名（不含路径，不区分大小写）→ 64 位十六进制 SHA256。
         /// </summary>
@@ -109,9 +136,15 @@ namespace MDRegUI.Config
         public string AppSubtitle = "";
         public string AuthorDisplay = "";
         public string AppDisplayName = "";
+        /// <summary>底部主页按钮的目标链接（仅 http/https；留空=内置仓库地址）。</summary>
+        public string HomepageUrl = "";
+        /// <summary>底部主页按钮的文字（留空=随语言的内置文字）。</summary>
+        public string HomepageLabel = "";
 
         // ---- [Backup] ----
         public int RetentionRuns = 0;
+        // 日志文件保留数（与 RetentionRuns 对称）：0=永久保留全部；N=仅保留最近 N 份日志。
+        public int LogRetentionRuns = 0;
         // 备份批次根目录 / 日志目录。默认收拢到 exe 目录下的 RegDatas\Backup 与 RegDatas\Logs。
         // 可填相对路径（基于 exe 目录）或绝对路径；留空/非法时回退默认值。
         // 统一用正斜杠：Windows 与 .NET 均支持，避免反斜杠在跨平台/配置文件中的歧义。
@@ -143,6 +176,8 @@ namespace MDRegUI.Config
                 Current = cfg;
                 return;
             }
+            cfg.ConfigSource = "embedded";
+            cfg.ConfigHash = ComputeHash(text);
             cfg.Warnings.Add("External MDRegUI.cfg is ignored by this build; using embedded default config.");
 #else
             if (File.Exists(path))
@@ -161,6 +196,8 @@ namespace MDRegUI.Config
                     Current = cfg;
                     return;
                 }
+                cfg.ConfigSource = "external";
+                cfg.ConfigHash = ComputeHash(text);
             }
             else
             {
@@ -177,6 +214,8 @@ namespace MDRegUI.Config
                     Current = cfg;
                     return;
                 }
+                cfg.ConfigSource = "embedded";
+                cfg.ConfigHash = ComputeHash(text);
                 cfg.Warnings.Add("MDRegUI.cfg not found; using embedded default config (place MDRegUI.cfg beside the exe to customize).");
 #endif
             }
@@ -257,11 +296,11 @@ namespace MDRegUI.Config
             var known = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
             {
                 { "Meta", new List<string> { "ConfigVersion" } },
-                { "Brand", new List<string> { "AppTitle", "WindowTitle", "AppSubtitle", "AuthorDisplay", "AppDisplayName" } },
+                { "Brand", new List<string> { "AppTitle", "WindowTitle", "AppSubtitle", "AuthorDisplay", "AppDisplayName", "HomepageUrl", "HomepageLabel" } },
                 {
                     "General", new List<string>
                     {
-                        "Language", "GameName", "LauncherExeName", "GameExeName", "SecondaryGameExeName",
+                        "Language", "DefaultTheme", "GameName", "LauncherExeName", "GameExeName", "SecondaryGameExeName",
                         "GameConfigIniName", "RequireBlowfishRegistration", "CheckNonAsciiUsername",
                         "FirewallRulePrefix", "ShowSourceProject", "ShowAuthor", "ShowGitHubLink",
                         "GameDirFromParent", "GameDir",
@@ -287,10 +326,10 @@ namespace MDRegUI.Config
                         "MaxGameResolution", "FallbackGameResolution", "ForegroundLockTimeoutMs",
                         "CnCDDrawDllName", "CnCDDrawIniName", "ClientVolumeDefault",
                         "Ra2InstallPathExe", "YrInstallPathExe", "VulnerableAvExes",
-                        "InfectedExeKnownGoodHashes",
+                        "DefaultUserName", "InfectedExeKnownGoodHashes",
                     }
                 },
-                { "Backup", new List<string> { "RetentionRuns", "BackupDir", "LogDir", "AutoBackup", "AutoSaveLog" } },
+                { "Backup", new List<string> { "RetentionRuns", "LogRetentionRuns", "BackupDir", "LogDir", "AutoBackup", "AutoSaveLog" } },
             };
             return known;
         }
@@ -316,12 +355,30 @@ namespace MDRegUI.Config
                             case "appsubtitle": AppSubtitle = v; break;
                             case "authordisplay": AuthorDisplay = v; break;
                             case "appdisplayname": AppDisplayName = v; break;
+                            case "homepageurl":
+                                // 只接受绝对 http/https URL：避免配置成 file: / 自定义协议被 Process.Start 打开。
+                                if (v.Length == 0) { HomepageUrl = ""; }
+                                else
+                                {
+                                    Uri parsed;
+                                    if (Uri.TryCreate(v, UriKind.Absolute, out parsed)
+                                        && (parsed.Scheme == Uri.UriSchemeHttp || parsed.Scheme == Uri.UriSchemeHttps))
+                                    { HomepageUrl = v; }
+                                    else { Warnings.Add(string.Format("Invalid HomepageUrl '{0}' (must be an absolute http/https URL); default kept.", v)); }
+                                }
+                                break;
+                            case "homepagelabel": HomepageLabel = v; break;
                         }
                         break;
                     case "general":
                         switch (key.ToLowerInvariant())
                         {
                             case "language": Language = v; break;
+                            case "defaulttheme":
+                                if (string.Equals(v, "light", StringComparison.OrdinalIgnoreCase)) { DefaultTheme = "Light"; }
+                                else if (string.Equals(v, "dark", StringComparison.OrdinalIgnoreCase)) { DefaultTheme = "Dark"; }
+                                else { Warnings.Add(string.Format("Invalid DefaultTheme '{0}' (must be Dark or Light); default kept.", v)); }
+                                break;
                             case "gamename": GameName = v; break;
                             case "launcherexename": LauncherExeName = v; break;
                             case "gameexename": GameExeName = v; break;
@@ -399,6 +456,7 @@ namespace MDRegUI.Config
                                 VulnerableAvExes = avList.Split(new char[] { avSep }, StringSplitOptions.RemoveEmptyEntries)
                                     .Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
                                 break;
+                            case "defaultusername": DefaultUserName = v; break;
                             case "infectedexeknowngoodhashes":
                                 ParseKnownGoodHashes(v);
                                 break;
@@ -410,6 +468,12 @@ namespace MDRegUI.Config
                             int retention;
                             if (int.TryParse(v, out retention) && retention >= 0) { RetentionRuns = retention; }
                             else { Warnings.Add(string.Format("Invalid RetentionRuns '{0}' (must be >= 0); default kept.", v)); }
+                        }
+                        else if (key.Equals("LogRetentionRuns", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int logRetention;
+                            if (int.TryParse(v, out logRetention) && logRetention >= 0) { LogRetentionRuns = logRetention; }
+                            else { Warnings.Add(string.Format("Invalid LogRetentionRuns '{0}' (must be >= 0); default kept.", v)); }
                         }
                         // 路径值用 StripPathComment：只认「空白+分号」行尾注释，保留路径中的 '#'。
                         else if (key.Equals("BackupDir", StringComparison.OrdinalIgnoreCase)) BackupDir = StripPathComment(value);
@@ -423,6 +487,22 @@ namespace MDRegUI.Config
             {
                 Warnings.Add(string.Format("Invalid value '{0}' for '{1}' in [{2}]; default kept.", v, key, section));
             }
+        }
+
+        /// <summary>配置文本指纹（UTF-8 归一化 SHA256），用于诊断报告标注与问题比对。</summary>
+        private static string ComputeHash(string text)
+        {
+            try
+            {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                {
+                    byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(text ?? ""));
+                    var sb = new StringBuilder(hash.Length * 2);
+                    foreach (byte b in hash) { sb.Append(b.ToString("x2", System.Globalization.CultureInfo.InvariantCulture)); }
+                    return sb.ToString();
+                }
+            }
+            catch (Exception) { return ""; }
         }
 
         /// <summary>

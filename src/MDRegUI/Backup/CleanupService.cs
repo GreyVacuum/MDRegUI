@@ -134,6 +134,21 @@ namespace MDRegUI.Backup
             return result;
         }
 
+        /// <summary>
+        /// 日志自动保留策略（对应 cfg [Backup] LogRetentionRuns）：仅保留最近 retention 份日志，
+        /// 其余按从旧到新删除。0=不清理（默认，保持现状）。复用 GetItems 的命名白名单与
+        /// Delete 的二次安全校验——只碰直系子级且符合本工具日志命名的文件，绝不误删玩家自放文件。
+        /// 返回删除份数；任何异常向上传播由调用方兜底（清理失败不影响主流程）。
+        /// </summary>
+        public static int ApplyLogRetention(string basePath, int retention)
+        {
+            if (retention <= 0) { return 0; }
+            var logs = GetItems(basePath).Where(x => x.Kind == CleanupKind.Log).ToList(); // 新→旧
+            if (logs.Count <= retention) { return 0; }
+            List<string> failed;
+            return Delete(logs.Skip(retention).ToList(), basePath, out failed);
+        }
+
         /// <summary>删除选中项。返回成功数；失败项名称写入 failed。逐项 try/catch，一项失败不影响其它。</summary>
         public static int Delete(List<CleanupItem> selected, string basePath, out List<string> failed)
         {

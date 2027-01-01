@@ -164,7 +164,17 @@ namespace MDRegUI.ViewModel
         }
         public bool HasBackupSummary { get { return !string.IsNullOrEmpty(this.backupSummary); } }
 
-        public string RepoUri { get { return "https://github.com/GreyVacuum/MDRegUI"; } }
+        // 主页按钮：cfg [Brand] HomepageUrl 非空（已校验为绝对 http/https）时指向分发者指定页面；
+        // 留空沿用内置仓库地址。上游源码项目链接固定不可改写（GPL 归属）。
+        public string RepoUri
+        {
+            get
+            {
+                string custom = AppConfig.Current.HomepageUrl;
+                return string.IsNullOrWhiteSpace(custom) ? "https://github.com/GreyVacuum/MDRegUI" : custom.Trim();
+            }
+        }
+        public string GitHubLabel { get { return BrandText(AppConfig.Current.HomepageLabel, "BtnGitHub"); } }
         public string SourceProjectUri { get { return "https://github.com/SadPencil/Mo3RegUI"; } }
 
         public ICommand RunCommand { get; private set; }
@@ -378,6 +388,10 @@ namespace MDRegUI.ViewModel
 
             // 日志自动落盘（P3）：在摘要写入之后，落盘的日志才完整
             this.AutoSaveLog();
+
+            // 日志保留策略：只保留最近 N 份（cfg LogRetentionRuns=0 时不做任何事）
+            try { CleanupService.ApplyLogRetention(this.basePath, AppConfig.Current.LogRetentionRuns); }
+            catch (Exception) { }
         }
 
         // ---- 日志导出 ----
@@ -435,6 +449,11 @@ namespace MDRegUI.ViewModel
             sb.AppendLine("- " + this.AuthorDisplay);
             sb.AppendLine("- " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             sb.AppendLine("- GameDir: `" + this.gameDir + "`");
+            // 构建与配置指纹：远程排障时一眼确认用户是哪一版 exe、配置来自外部/内嵌、是否被改过。
+            sb.AppendLine("- " + Strings.T("DiagBuildVariant") + ": `" + AppConfig.BuildVariant + "`");
+            sb.AppendLine("- " + Strings.T("DiagConfigSource") + ": `" + AppConfig.Current.ConfigSource + "`");
+            sb.AppendLine("- " + Strings.T("DiagConfigHash") + ": `"
+                + (string.IsNullOrEmpty(AppConfig.Current.ConfigHash) ? "-" : AppConfig.Current.ConfigHash) + "`");
             sb.AppendLine();
             string current = null;
             foreach (var m in collected)
@@ -495,6 +514,11 @@ namespace MDRegUI.ViewModel
             sb.AppendLine("- " + this.AuthorDisplay);
             sb.AppendLine("- " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             sb.AppendLine("- GameDir: `" + this.gameDir + "`");
+            // 构建与配置指纹：远程排障时一眼确认用户是哪一版 exe、配置来自外部/内嵌、是否被改过。
+            sb.AppendLine("- " + Strings.T("DiagBuildVariant") + ": `" + AppConfig.BuildVariant + "`");
+            sb.AppendLine("- " + Strings.T("DiagConfigSource") + ": `" + AppConfig.Current.ConfigSource + "`");
+            sb.AppendLine("- " + Strings.T("DiagConfigHash") + ": `"
+                + (string.IsNullOrEmpty(AppConfig.Current.ConfigHash) ? "-" : AppConfig.Current.ConfigHash) + "`");
             sb.AppendLine();
 
             string current = null;
@@ -557,6 +581,8 @@ namespace MDRegUI.ViewModel
         public void ApplyRetentionOnStartup()
         {
             RestoreService.ApplyRetention(this.basePath, AppConfig.Current.RetentionRuns);
+            try { CleanupService.ApplyLogRetention(this.basePath, AppConfig.Current.LogRetentionRuns); }
+            catch (Exception) { }
         }
     }
 }

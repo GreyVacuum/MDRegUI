@@ -18,11 +18,14 @@
 | `AppSubtitle` | 顶栏副标题（覆盖内置四语 `AppSubtitle`）；空=用内置 | 无 |
 | `AuthorDisplay` | 顶栏作者文字（覆盖内置四语 `AuthorDisplay`）；空=用内置 | 无 |
 | `AppDisplayName` | 程序短名：日志/诊断文件名前缀；自动过滤非法字符；空=用内置 `MDRegUI` | 无 |
+| `HomepageUrl` | 底部主页按钮的目标链接（仅绝对 http/https；空=内置仓库地址） | 无（非法 URL 告警并保留内置地址） |
+| `HomepageLabel` | 底部主页按钮文字（空=随语言的内置文字） | 无 |
 | `[Tasks]` 下各任务 ID 键 | 首次启动时的勾选默认值；任务 ID 拼写错误会触发未知键告警 | 无 |
 | `EnableTaskTrimming` | 任务裁剪总开关：`false`=整体停用裁剪、恢复全部任务；默认 `true`=下方列表生效 | 无（非法值回退 true） |
 | `EnabledTasks` | 任务白名单（逗号分隔）：非空时只显示名单内任务，其余隐藏且不执行；空=全部显示 | 无 |
 | `DisabledTasks` | 任务黑名单（逗号分隔）：名单内任务显示但灰掉、不可勾选、执行跳过 | 无 |
 | `Language` | 启动时的界面语言（auto = 跟随系统） | 无 |
+| `DefaultTheme` | 首次启动（`MDRegUI.ini` 尚无 `Theme` 记录）的默认主题：`Dark` / `Light`；玩家切换后以记忆为准 | 无（非法值告警并保留 `Dark`） |
 | `GameName` | 窗口标题、日志页眉、提示信息 | 无 |
 | `LauncherExeName` | 游戏目录检查 + 兼容性任务 + 防火墙任务 | 无 |
 | `GameExeName` / `SecondaryGameExeName` | 游戏目录检查、ProcessMitigation、防火墙 | 无 |
@@ -41,10 +44,12 @@
 | `ForegroundLockTimeoutMs` | ForegroundLockTimeout 目标值（毫秒） | 无 |
 | `CnCDDrawDllName` / `CnCDDrawIniName` | 渲染器部署与 RemoveZoneIdentifier | 无 |
 | `ClientVolumeDefault` | ClientVolume 值无效时重写为该值（0–1） | 无 |
+| `DefaultUserName` | UserName 任务的兜底昵称（Windows 用户名不可用时写入；仅保留可打印 ASCII；空=内置 `NewPlayer`） | 空 |
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg 的 InstallPath 目标 | 无 |
 | `VulnerableAvExes` | FalsePositive / InfectedExeCheck / DisinfectParite 文件列表（**逗号**分隔，空项会被过滤；后两个任务会追加游戏主程序/启动器一并扫描；旧版分号分隔配置仍兼容——整行不含逗号时按分号拆分；`;`/`#` 是注释符勿作分隔） | 无 |
 | `InfectedExeKnownGoodHashes` | InfectedExeCheck 已知干净哈希白名单（`文件名=SHA256`，`;` 分隔，哈希须 64 位十六进制） | 空 |
 | `RetentionRuns` | 还原对话框在启动及每次执行后的批次清理 | 无 |
+| `LogRetentionRuns` | 日志自动保留：仅保留最近 N 份本工具日志（`0`=永久保留，默认）；启动与每次执行后清理 | 无 |
 | `BackupDir` | 备份批次根目录（相对 exe 目录或绝对路径；空/非法回退 `RegDatas/Backup`） | `RegDatas/Backup` |
 | `LogDir` | 日志目录（相对 exe 目录或绝对路径；空/非法回退 `RegDatas/Logs`） | `RegDatas/Logs` |
 | `AutoBackup` | 执行任务前是否自动备份原始状态（注册表/文件）供还原；界面底部复选框可切换并优先生效。⚠ 关闭后修改不可撤销 | `true` |
@@ -64,8 +69,11 @@ ConfigVersion=1
 ; AppSubtitle=基于原版制作 · 仅供学习
 ; AuthorDisplay=作者：YourName
 ; AppDisplayName=MyMod
+; HomepageUrl=https://example.com/my-mod-page
+; HomepageLabel=使用教程
 [General]
 Language=auto
+DefaultTheme=Dark
 GameName=RA2-MD
 LauncherExeName=RA2MD.exe
 GameExeName=gamemd.exe
@@ -123,6 +131,7 @@ ForegroundLockTimeoutMs=200000
 CnCDDrawDllName=cnc-ddraw.dll
 CnCDDrawIniName=cnc-ddraw.ini
 ClientVolumeDefault=0.8
+DefaultUserName=
 Ra2InstallPathExe=RA2.EXE
 YrInstallPathExe=RA2MD.EXE
 VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxwnd.dll
@@ -130,6 +139,7 @@ InfectedExeKnownGoodHashes=
 
 [Backup]
 RetentionRuns=0
+LogRetentionRuns=0
 BackupDir=RegDatas/Backup
 LogDir=RegDatas/Logs
 AutoBackup=true
@@ -160,6 +170,10 @@ AutoSaveLog=true
   - 文件名前缀改动后，"清理备份"对话框会同时识别新前缀和内置 `MDRegUI` 前缀的日志，旧日志仍能清理；玩家自放的无关文件不会被碰。
   - 注意：`GameName` 是**游戏名**（用于游戏目录检查/提示），与应用品牌无关，两者互不影响。
 - **署名相关键**只控制界面元素的显隐：`ShowSourceProject` 控制顶栏"源码项目"链接（点击打开上游 Mo3RegUI 仓库），`ShowAuthor` 控制作者文字，`ShowGitHubLink` 控制底部 GitHub 按钮。三者在界面上同时用一个即隐藏一个，互不影响。无论这些键如何设置，GPLv3 都要求在分发时随附 LICENSE 文件与 `Docs/Changes-vs-Mo3RegUI.md`。
+- **`HomepageUrl` / `HomepageLabel`（分发者链接）**：底部「GitHub 主页」按钮默认指向本项目仓库。分发整合包时可用 `HomepageUrl` 改指自己的发布帖 / 教程页（只接受绝对 `http`/`https`，其它协议告警并保留内置地址），用 `HomepageLabel` 改按钮文字（留空=随语言的内置「GitHub 主页」）。顶栏「源码项目」链接固定指向 Mo3RegUI 上游仓库，不提供改写（GPL 归属）。
+- **`DefaultTheme`**：仅决定**首次启动 / 尚无主题记忆时**的主题（`Dark` 默认 / `Light`）。玩家点过主题按钮后结果写入 `MDRegUI.ini`，之后始终以玩家选择为准；想重新应用默认值删除 `MDRegUI.ini` 即可。
+- **`DefaultUserName`**：UserName 任务在 Windows 用户名不可用（如纯中文名被 ASCII 过滤为空）时写入的兜底昵称，只保留可打印 ASCII；留空沿用上游 `NewPlayer`。已有 `MultiPlayer/Handle` 的客户端不会被覆盖。
+- **`LogRetentionRuns`**：`0`（默认）= 永久保留全部日志；`N` = 仅保留最近 N 份（启动时与每次执行后清理，只按命名白名单处理 `LogDir` 直系子级中本工具生成的日志，不碰其它文件）。
+- **诊断报告附带的配置指纹**：导出诊断报告会在头部追加构建变体（`standard` / `embedded` / `embedded-only`）、配置来源（`external` / `embedded` / `built-in`）与配置文本 SHA256，便于作者远程判断用户究竟跑的是哪一版 exe、配置是否被改过（不含敏感内容）。
 - **自定义图像**：`EnableCustomImages=false`（默认）时界面完全使用内置图（`icon.ico` 医生图标 + `soviet.png` 顶栏苏联徽标）。设为 `true` 后，`CustomAppIcon` 替换窗口/任务栏图标、`CustomBannerImage` 替换顶栏徽标；两者可只填其一。路径支持相对 exe 目录与绝对路径，格式为 WPF 可解码的 png/ico/jpg/bmp 等；**留空＝跳过该项（保留内置图，不告警）；仅当路径非空但文件不存在或解码失败时，才回退内置图并在执行日志告警**，不会导致启动失败。窗口图标建议使用 `.ico`（含多尺寸显示最佳），顶栏徽标建议约 1:1 宽高比。修改后需重启程序生效。
->>>>>>> c1b9d8bbc988325f9798033ea0b8eb98a2d87620
-- **配置校验**：未知区/键、无法识别的布尔值、越界数值（`ForegroundLockTimeoutMs <= 0`、`ClientVolumeDefault` 不在 0~1、`RetentionRuns < 0`、非法分辨率）都会在日志中告警并保留默认值，不会静默忽略。
+- **配置校验**：未知区/键、无法识别的布尔值、越界数值（`ForegroundLockTimeoutMs <= 0`、`ClientVolumeDefault` 不在 0~1、`RetentionRuns` / `LogRetentionRuns` < 0、`DefaultTheme` 非 Dark/Light、`HomepageUrl` 非 http/https、非法分辨率）都会在日志中告警并保留默认值，不会静默忽略。

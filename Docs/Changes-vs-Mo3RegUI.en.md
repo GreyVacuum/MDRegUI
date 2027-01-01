@@ -223,6 +223,29 @@ additionally defines `EMBED_CFG_ONLY`: `AppConfig.Load` takes a separate branch 
 reads only the embedded resource (shared via `TryReadEmbeddedCfg`). Two strings added
 in all four languages. Audit matrix **72/72 PASS**.
 
+### Author-facing cfg keys: distributor options + support fingerprint (2027-01-01)
+
+Following the "distributing author / tool maintainer" split, five cfg keys were added
+(whitelist 66 -> 71, active template 61 -> 66):
+
+| Key | Default | Behavior |
+|---|---|---|
+| `[General] DefaultTheme` | `Dark` | Theme on first launch (no `Theme` record in `MDRegUI.ini`): `Dark`/`Light`; a player toggle wins afterwards |
+| `[TaskParams] DefaultUserName` | empty=`NewPlayer` | Fallback nickname for the UserName task when the Windows username is unusable (printable ASCII only) |
+| `[Brand] HomepageUrl` | empty=built-in repo URL | Target of the bottom homepage button (absolute http/https only; invalid warns and keeps built-in) |
+| `[Brand] HomepageLabel` | empty=per-language built-in | Text of the bottom homepage button |
+| `[Backup] LogRetentionRuns` | `0`=keep all | Automatic log retention: keep only the newest N tool-generated logs (cleaned on startup and after each run, reusing the name whitelist and secondary safety check) |
+
+Also (support-oriented, no cfg key): the exported diagnostic report header now appends
+the **build variant** (standard / embedded / embedded-only), **config source**
+(external / embedded / built-in) and the **config text SHA256**, so the author can tell
+remotely which exe a user runs and whether the config was modified; three strings added
+in all four languages.
+
+Safety notes: `HomepageUrl` accepts only `http`/`https` (no `file:` or custom schemes
+handed to `Process.Start`); `SourceProjectUri` (upstream Mo3RegUI link) stays fixed
+(GPL attribution; `ShowSourceProject` can still hide it). Audit matrix **73/73 PASS**.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

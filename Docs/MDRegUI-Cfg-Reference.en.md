@@ -24,11 +24,14 @@ edits to adapt the tool — **no source code changes required**.
 | `AppSubtitle` | Top-bar subtitle (overrides built-in `AppSubtitle`); empty = built-in | None |
 | `AuthorDisplay` | Top-bar author text (overrides built-in `AuthorDisplay`); empty = built-in | None |
 | `AppDisplayName` | Program short name: log/diagnostic filename prefix; illegal chars filtered; empty = built-in `MDRegUI` | None |
+| `HomepageUrl` | Target of the bottom homepage button (absolute http/https only; empty = built-in repo URL) | None (invalid URL warns and keeps built-in) |
+| `HomepageLabel` | Text of the bottom homepage button (empty = built-in per-language text) | None |
 | `[Tasks]` each task-ID key | First-launch checkbox default; misspelled task IDs trigger the unknown-key warning | None |
 | `EnableTaskTrimming` | Trimming master switch: `false` disables trimming entirely and restores all tasks; default `true` = lists below apply | None (invalid falls back to true) |
 | `EnabledTasks` | Task allow-list (comma-separated): when non-empty, only listed tasks appear; others are hidden and never run; empty = show all | None |
 | `DisabledTasks` | Task deny-list (comma-separated): listed tasks are shown but greyed out, cannot be ticked, and are skipped on run | None |
 | `Language` | Startup UI language (auto = follow system) | None |
+| `DefaultTheme` | Default theme on first launch (no `Theme` record in `MDRegUI.ini` yet): `Dark` / `Light`; a player's own toggle wins afterwards | None (invalid value warns and keeps `Dark`) |
 | `GameName` | Window title, log header, messages | None |
 | `LauncherExeName` | Game-dir check + compatibility task + firewall task | None |
 | `GameExeName` / `SecondaryGameExeName` | Game-dir check, ProcessMitigation, firewall | None |
@@ -47,10 +50,12 @@ edits to adapt the tool — **no source code changes required**.
 | `ForegroundLockTimeoutMs` | ForegroundLockTimeout target value (ms) | None |
 | `CnCDDrawDllName` / `CnCDDrawIniName` | Renderer deployment & RemoveZoneIdentifier | None |
 | `ClientVolumeDefault` | ClientVolume rewrite value when invalid (0–1) | None |
+| `DefaultUserName` | Fallback nickname for the UserName task (used when the Windows username is unusable; printable ASCII only; empty = built-in `NewPlayer`) | Empty |
 | `Ra2InstallPathExe` / `YrInstallPathExe` | Ra2Reg InstallPath targets | None |
 | `VulnerableAvExes` | FalsePositive / InfectedExeCheck / DisinfectParite file list (**comma**-separated, empty items filtered; the latter two append the game/launcher exes to the scan; legacy semicolon-separated configs still work — when the line has no comma it is split on semicolons; `;`/`#` are comment markers — do not use as separators) | None |
 | `InfectedExeKnownGoodHashes` | InfectedExeCheck known-good hash whitelist (`name=SHA256`, `;`-separated, hash must be 64 hex chars) | Empty |
 | `RetentionRuns` | Restore dialog batch cleanup on startup & after runs | None |
+| `LogRetentionRuns` | Automatic log retention: keep only the newest N tool-generated logs (`0` = keep all, default); cleaned on startup and after each run | None |
 | `BackupDir` | Backup batch root directory (relative to exe dir or absolute; empty/invalid falls back to `RegDatas/Backup`) | `RegDatas/Backup` |
 | `LogDir` | Log directory (relative to exe dir or absolute; empty/invalid falls back to `RegDatas/Logs`) | `RegDatas/Logs` |
 | `AutoBackup` | Whether to snapshot original state (registry/files) before modifying tasks, for restore; the bottom-of-window checkbox can toggle this and takes precedence. ⚠ Off = changes cannot be undone | `true` |
@@ -70,8 +75,11 @@ ConfigVersion=1
 ; AppSubtitle=Built on the original · study use only
 ; AuthorDisplay=Author: YourName
 ; AppDisplayName=MyMod
+; HomepageUrl=https://example.com/my-mod-page
+; HomepageLabel=Guide
 [General]
 Language=auto
+DefaultTheme=Dark
 GameName=RA2-MD
 LauncherExeName=RA2MD.exe
 GameExeName=gamemd.exe
@@ -129,6 +137,7 @@ ForegroundLockTimeoutMs=200000
 CnCDDrawDllName=cnc-ddraw.dll
 CnCDDrawIniName=cnc-ddraw.ini
 ClientVolumeDefault=0.8
+DefaultUserName=
 Ra2InstallPathExe=RA2.EXE
 YrInstallPathExe=RA2MD.EXE
 VulnerableAvExes=cncnet5.dll,ares.dll,Phobos.dll,Syringe.exe,Resources/ddraw_dxwnd.dll
@@ -136,6 +145,7 @@ InfectedExeKnownGoodHashes=
 
 [Backup]
 RetentionRuns=0
+LogRetentionRuns=0
 BackupDir=RegDatas/Backup
 LogDir=RegDatas/Logs
 AutoBackup=true
@@ -221,6 +231,11 @@ AutoSaveLog=true
   "Source project" link (click opens the upstream Mo3RegUI repo), `ShowAuthor` the author
   text, and `ShowGitHubLink` the bottom GitHub button. Each is independent. GPLv3 requires
   the LICENSE file and `Docs/Changes-vs-Mo3RegUI.md` to ship with any distribution regardless.
+- **`HomepageUrl` / `HomepageLabel` (distributor links)**: the bottom "Homepage" button points at this project's repo by default. Repackagers can point `HomepageUrl` at their own release post / guide (absolute `http`/`https` only; other schemes warn and keep the built-in URL) and change the button text with `HomepageLabel` (empty = built-in per-language "GitHub" text). The top-bar "Source project" link stays fixed to the upstream Mo3RegUI repo (GPL attribution) and is not overridable.
+- **`DefaultTheme`**: only decides the theme on **first launch / when no theme is remembered yet** (`Dark` default / `Light`). Once the player clicks the theme button the choice is written to `MDRegUI.ini` and always wins; delete `MDRegUI.ini` to re-apply the default.
+- **`DefaultUserName`**: fallback nickname written by the UserName task when the Windows username is unusable (e.g. a non-ASCII name filtered to empty); printable ASCII only; empty keeps upstream `NewPlayer`. Clients that already have `MultiPlayer/Handle` are never overwritten.
+- **`LogRetentionRuns`**: `0` (default) keeps all logs forever; `N` keeps only the newest N (cleaned on startup and after each run; only files in `LogDir`'s direct children matching the tool's log-name whitelist are touched).
+- **Config fingerprint in the diagnostic report**: the report header now appends the build variant (`standard` / `embedded` / `embedded-only`), config source (`external` / `embedded` / `built-in`) and the config text's SHA256, so the author can tell remotely which exe a user runs and whether the config was modified (no sensitive content).
 - **Custom images**: `EnableCustomImages=false` (default) uses built-in images
   exclusively (`icon.ico` doctor icon + `soviet.png` top-bar emblem). When set to
   `true`, `CustomAppIcon` replaces the window/taskbar icon and `CustomBannerImage`
@@ -231,5 +246,6 @@ AutoSaveLog=true
   Restart the program for changes to take effect.
 - **Validation**: unknown sections/keys, unrecognized booleans and out-of-range
   numbers (`ForegroundLockTimeoutMs <= 0`, `ClientVolumeDefault` outside 0..1,
-  `RetentionRuns < 0`, invalid resolutions) produce a warning in the log and keep
+  `RetentionRuns` / `LogRetentionRuns` < 0, `DefaultTheme` not Dark/Light,
+  `HomepageUrl` not http/https, invalid resolutions) produce a warning in the log and keep
   the built-in default instead of failing silently.

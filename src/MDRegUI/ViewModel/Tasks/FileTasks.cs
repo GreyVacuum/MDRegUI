@@ -48,7 +48,15 @@ namespace MDRegUI.ViewModel.Tasks
 
                     if (string.IsNullOrWhiteSpace(username))
                     {
-                        username = "NewPlayer";
+                        // cfg 可配兜底昵称（分发作者统一默认名）；留空沿用上游 "NewPlayer"。
+                        // 与上游同一 ASCII 政策：过滤到可打印 ASCII，过滤后为空再退 NewPlayer。
+                        string configured = AppConfig.Current.DefaultUserName;
+                        username = string.IsNullOrWhiteSpace(configured) ? "NewPlayer" : configured.Trim();
+                        username = new string(username.Where(c => c >= (char)32 && c <= (char)126).ToArray()).Trim();
+                        if (string.IsNullOrWhiteSpace(username))
+                        {
+                            username = "NewPlayer";
+                        }
                     }
 
                     ini.SetValue("MultiPlayer", "Handle", username);
