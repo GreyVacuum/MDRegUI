@@ -194,7 +194,7 @@ a resident-virus re-infection warning). Audit matrix now **69/69 PASS**.
 ### Embedded default config: single-file deployment starts with shipped defaults (2027-01-01)
 
 MDRegUI.cfg is compiled into the exe as an `EmbeddedResource` (manifest resource
-name `MDRegUI.MDRegUI.cfg`, pinned via `LogicalName`). Config source priority:
+name `MDRegUI.cfg`, pinned via `LogicalName`). Config source priority:
 an external MDRegUI.cfg beside the exe wins and is parsed key-by-key (existing
 behavior completely unchanged); when it is missing, the tool falls back to the
 embedded read-only defaults and logs a hint ("place MDRegUI.cfg beside the exe

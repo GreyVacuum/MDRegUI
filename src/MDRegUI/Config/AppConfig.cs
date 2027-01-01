@@ -15,7 +15,7 @@ namespace MDRegUI.Config
     public sealed class AppConfig
     {
         /// <summary>exe 内嵌默认配置的清单资源名（csproj 以 LogicalName 固定，跨工程样式稳定）。</summary>
-        public const string EmbeddedCfgName = "MDRegUI.MDRegUI.cfg";
+        public const string EmbeddedCfgName = "MDRegUI.cfg";
         public static AppConfig Current { get; private set; }
 
         public List<string> Warnings { get; private set; }
@@ -106,7 +106,7 @@ namespace MDRegUI.Config
             // 配置来源优先级（方案 A'：嵌入默认 + 外部优先覆盖）：
             //   1) 外部 MDRegUI.cfg（exe 同目录）存在 → 逐键解析，现状行为完全不变；
             //   2) 外部缺失 → 回退 exe 内嵌的默认配置（编译时 EmbeddedResource 打入，
-            //      清单资源名 MDRegUI.MDRegUI.cfg）——单文件分发也能按发行默认启动；
+            //      清单资源名 MDRegUI.cfg）——单文件分发也能按发行默认启动；
             //   3) 两处都不可用（嵌入资源异常缺失）→ 全部内置默认值并警告。
             // 外部 cfg 永远是唯一可编辑入口；嵌入那份只读、不写盘。
             string text;

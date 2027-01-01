@@ -173,7 +173,7 @@
 ### 嵌入默认配置：单文件也能按发行默认启动（2027-01-01）
 
 MDRegUI.cfg 在编译时以 `EmbeddedResource` 打入 exe（清单资源名
-`MDRegUI.MDRegUI.cfg`，由 `LogicalName` 固定）。配置来源优先级：外部
+`MDRegUI.cfg`，由 `LogicalName` 固定）。配置来源优先级：外部
 MDRegUI.cfg 存在 → 逐键解析（现状行为完全不变）；外部缺失 → 回退内嵌只读
 默认值并在日志提示（"place MDRegUI.cfg beside the exe to customize"）；两处
 都不可用 → 内置默认值并警告。外部 cfg 永远是唯一可编辑入口，嵌入那份只读、
