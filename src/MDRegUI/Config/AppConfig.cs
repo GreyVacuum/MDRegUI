@@ -69,6 +69,9 @@ namespace MDRegUI.Config
 
         // ---- [General] ----
         public string Language = "auto";
+        // 窗口初始尺寸（"宽x高"，默认 960x640）：布局下限 860x520 与屏幕工作区在运行时二次夹取。
+        // 品牌长标题 / 自定义徽标的作者可放宽窗口，避免 TextTrimming 截断。
+        public string WindowSize = "960x640";
         // 首次启动（MDRegUI.ini 尚无 Theme 记录）时的默认主题：Dark / Light。
         // 玩家切换主题后记入 MDRegUI.ini，以玩家选择为准（与 AutoBackup 的 UiState 优先语义一致）。
         public string DefaultTheme = "Dark";
@@ -317,7 +320,7 @@ namespace MDRegUI.Config
                 {
                     "General", new List<string>
                     {
-                        "Language", "DefaultTheme", "GameName", "LauncherExeName", "GameExeName", "SecondaryGameExeName",
+                        "Language", "WindowSize", "DefaultTheme", "GameName", "LauncherExeName", "GameExeName", "SecondaryGameExeName",
                         "GameConfigIniName", "RequireBlowfishRegistration", "CheckNonAsciiUsername",
                         "FirewallRulePrefix", "ShowSourceProject", "ShowAuthor", "ShowGitHubLink",
                         "GameDirFromParent", "GameDir",
@@ -393,6 +396,10 @@ namespace MDRegUI.Config
                         switch (key.ToLowerInvariant())
                         {
                             case "language": Language = v; break;
+                            case "windowsize":
+                                if (ScreenResolution.TryParse(v, out _)) { WindowSize = v; }
+                                else { Warnings.Add(string.Format("Invalid WindowSize '{0}' (expected WxH); default kept.", v)); }
+                                break;
                             case "defaulttheme":
                                 if (string.Equals(v, "light", StringComparison.OrdinalIgnoreCase)) { DefaultTheme = "Light"; }
                                 else if (string.Equals(v, "dark", StringComparison.OrdinalIgnoreCase)) { DefaultTheme = "Dark"; }

@@ -264,6 +264,19 @@ path containment against the resolved game folder before deleting (defence in de
 restore normally. Also fixed the `Language` comment in cfg/docs to list `ru`. One string
 added in all four languages (`DiagConfigSnapshot`). Audit matrix **76/76 PASS**.
 
+### Author-facing cfg keys, round 3: config warnings in the report + initial window size (2027-01-01)
+
+| Key / behavior | Default | Notes |
+|---|---|---|
+| "Configuration warnings" section in the diagnostic report (no new key) | always included | cfg load-time warnings (unknown sections/keys, invalid booleans, out-of-range values, skipped path-list entries) get their own section in the report header; previously they only appeared in the in-app log and were lost when a player sent a report. Texts contain key names and offending values only |
+| `[General] WindowSize` | `960x640` | Initial window size (`WxH`): raised to the layout minimum `860x520`, clamped to the screen work area; invalid format warns and keeps the default |
+
+Whitelist 74 -> 75, active template 69 -> 70, one new string in all four languages
+(`DiagConfigWarnings`). Audit matrix **78/78 PASS**. Backup compression was evaluated and
+deferred: it touches `BackupStore` / `RestoreService` preflight / `CleanupService` and needs
+a real-Windows regression pass; it could break the restore safety net, so it deserves a
+dedicated round.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

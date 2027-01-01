@@ -455,6 +455,18 @@ namespace MDRegUI.ViewModel
             sb.AppendLine("- " + Strings.T("DiagConfigHash") + ": `"
                 + (string.IsNullOrEmpty(AppConfig.Current.ConfigHash) ? "-" : AppConfig.Current.ConfigHash) + "`");
             sb.AppendLine();
+            // cfg 加载期告警（未知键/非法值/越界项）：诊断报告始终附带，
+            // 否则玩家发来的报告看不到「拼错的键被忽略」这类配置问题（它们只出现在主界面日志）。
+            if (AppConfig.Current.Warnings.Count > 0)
+            {
+                sb.AppendLine("## " + Strings.T("DiagConfigWarnings"));
+                sb.AppendLine();
+                foreach (string w in AppConfig.Current.Warnings)
+                {
+                    sb.AppendLine("- ⚠ " + w);
+                }
+                sb.AppendLine();
+            }
             string current = null;
             foreach (var m in collected)
             {
@@ -514,6 +526,7 @@ namespace MDRegUI.ViewModel
             sb.AppendLine("HomepageLabel=" + c.HomepageLabel);
             sb.AppendLine("[General]");
             sb.AppendLine("Language=" + c.Language);
+            sb.AppendLine("WindowSize=" + c.WindowSize);
             sb.AppendLine("DefaultTheme=" + c.DefaultTheme);
             sb.AppendLine("GameName=" + c.GameName);
             sb.AppendLine("LauncherExeName=" + c.LauncherExeName);

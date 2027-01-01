@@ -9,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Media.Imaging;
 using MDRegUI.Backup;
 using MDRegUI.Config;
+using MDRegUI.Infrastructure;
 using MDRegUI.Localization;
 using MDRegUI.ViewModel;
 
@@ -33,11 +34,30 @@ namespace MDRegUI.View
             this.DataContext = this.viewModel;
             this.viewModel.PropertyChanged += this.ViewModel_PropertyChanged;
             InitializeComponent();
+            this.ApplyConfiguredWindowSize();
             this.InitLanguageCombo();
             this.ApplyLanguage();
             this.ApplyCustomImages();
             this.viewModel.ApplyRetentionOnStartup();
             this.viewModel.ReportConfigWarnings();
+        }
+
+        /// <summary>
+        /// 应用 cfg [General] WindowSize（"宽x高"）：下限夹到布局最小尺寸（XAML MinWidth/MinHeight），
+        /// 上限夹到屏幕工作区，避免作者配置过大导致窗口超出屏幕不可操作。
+        /// </summary>
+        private void ApplyConfiguredWindowSize()
+        {
+            ScreenResolution size;
+            if (!ScreenResolution.TryParse(AppConfig.Current.WindowSize, out size)) { return; }
+            double w = Math.Max(this.MinWidth, size.Width);
+            double h = Math.Max(this.MinHeight, size.Height);
+            double areaW = SystemParameters.WorkArea.Width;
+            double areaH = SystemParameters.WorkArea.Height;
+            if (areaW > 0) { w = Math.Min(w, Math.Max(this.MinWidth, areaW)); }
+            if (areaH > 0) { h = Math.Min(h, Math.Max(this.MinHeight, areaH)); }
+            this.Width = w;
+            this.Height = h;
         }
 
         private void ViewModel_PropertyChanged(object sender, PropertyChangedEventArgs e)

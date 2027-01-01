@@ -31,6 +31,7 @@ edits to adapt the tool — **no source code changes required**.
 | `EnabledTasks` | Task allow-list (comma-separated): when non-empty, only listed tasks appear; others are hidden and never run; empty = show all | None |
 | `DisabledTasks` | Task deny-list (comma-separated): listed tasks are shown but greyed out, cannot be ticked, and are skipped on run | None |
 | `Language` | Startup UI language (auto = follow system) | None |
+| `WindowSize` | Initial window size (`WxH`, default `960x640`); clamped to the layout minimum `860x520` and to the screen work area | None (invalid format warns and keeps `960x640`) |
 | `DefaultTheme` | Default theme on first launch (no `Theme` record in `MDRegUI.ini` yet): `Dark` / `Light`; a player's own toggle wins afterwards | None (invalid value warns and keeps `Dark`) |
 | `GameName` | Window title, log header, messages | None |
 | `LauncherExeName` | Game-dir check + compatibility task + firewall task | None |
@@ -82,6 +83,7 @@ ConfigVersion=1
 ; HomepageLabel=Guide
 [General]
 Language=auto
+WindowSize=960x640
 DefaultTheme=Dark
 GameName=RA2-MD
 LauncherExeName=RA2MD.exe
@@ -241,6 +243,8 @@ AutoSaveLog=true
 - **`DefaultTheme`**: only decides the theme on **first launch / when no theme is remembered yet** (`Dark` default / `Light`). Once the player clicks the theme button the choice is written to `MDRegUI.ini` and always wins; delete `MDRegUI.ini` to re-apply the default.
 - **`DefaultUserName`**: fallback nickname written by the UserName task when the Windows username is unusable (e.g. a non-ASCII name filtered to empty); printable ASCII only; empty keeps upstream `NewPlayer`. Clients that already have `MultiPlayer/Handle` are never overwritten.
 - **`LogRetentionRuns`**: `0` (default) keeps all logs forever; `N` keeps only the newest N (cleaned on startup and after each run; only files in `LogDir`'s direct children matching the tool's log-name whitelist are touched).
+- **`WindowSize`**: initial window size (`WxH`, separators `x`/`X`/`×` accepted). Default `960x640`; smaller values are raised to the layout minimum (`860x520`), larger ones are clamped to the screen work area so the window never opens off-screen. Only the initial size — a player's resized window is not remembered.
+- **Configuration warnings in the diagnostic report**: cfg load-time warnings (unknown sections/keys, invalid booleans, out-of-range numbers and skipped entries of the path lists) are appended to the diagnostic report header as a "Configuration warnings" section — **always**, no `DiagReportIncludeConfig` needed (previously they only appeared in the in-app log and were easily lost when a player sent a report). Warning texts contain only key names and offending values, no local paths.
 - **Config fingerprint in the diagnostic report**: the report header now appends the build variant (`standard` / `embedded` / `embedded-only`), config source (`external` / `embedded` / `built-in`) and the config text's SHA256, so the author can tell remotely which exe a user runs and whether the config was modified (no sensitive content).
 - **`DiagReportIncludeConfig`**: when set to `true`, the exported diagnostic report ends with an "effective configuration snapshot" section — all keys grouped by cfg section with their **actual effective values** (parsed typed values, not the raw cfg text/comments; task-trimming state and each task's default check state included). Use it when a player's report should show exactly which configuration ran (e.g. built-in embedded defaults vs. an edited external cfg). Default `false`, since the snapshot contains local paths (`GameDir` / `BackupDir` etc.); distributors who enable it should tell players to review before sharing.
 - **`ObsoleteFiles`**: deletion list of the `RemoveObsoleteFiles` task (comma-separated, relative to the game folder). Default `wsock32.dll` (upstream behaviour); add other legacy leftovers (old client remnants etc.) here; explicitly empty = empty list, the task deletes nothing. Only relative paths inside the game folder are accepted: absolute paths, drive letters and entries containing `..` warn and are skipped at parse time, and the task re-checks path containment against the resolved game folder before deleting (defence in depth) — it can never delete outside the game folder.

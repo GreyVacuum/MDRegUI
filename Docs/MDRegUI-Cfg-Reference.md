@@ -25,6 +25,7 @@
 | `EnabledTasks` | 任务白名单（逗号分隔）：非空时只显示名单内任务，其余隐藏且不执行；空=全部显示 | 无 |
 | `DisabledTasks` | 任务黑名单（逗号分隔）：名单内任务显示但灰掉、不可勾选、执行跳过 | 无 |
 | `Language` | 启动时的界面语言（auto = 跟随系统） | 无 |
+| `WindowSize` | 窗口初始尺寸（`WxH`，默认 `960x640`）；下限夹到布局最小 `860x520`，上限夹到屏幕工作区 | 无（格式非法告警并保留 `960x640`） |
 | `DefaultTheme` | 首次启动（`MDRegUI.ini` 尚无 `Theme` 记录）的默认主题：`Dark` / `Light`；玩家切换后以记忆为准 | 无（非法值告警并保留 `Dark`） |
 | `GameName` | 窗口标题、日志页眉、提示信息 | 无 |
 | `LauncherExeName` | 游戏目录检查 + 兼容性任务 + 防火墙任务 | 无 |
@@ -76,6 +77,7 @@ ConfigVersion=1
 ; HomepageLabel=使用教程
 [General]
 Language=auto
+WindowSize=960x640
 DefaultTheme=Dark
 GameName=RA2-MD
 LauncherExeName=RA2MD.exe
@@ -180,6 +182,8 @@ AutoSaveLog=true
 - **`DefaultTheme`**：仅决定**首次启动 / 尚无主题记忆时**的主题（`Dark` 默认 / `Light`）。玩家点过主题按钮后结果写入 `MDRegUI.ini`，之后始终以玩家选择为准；想重新应用默认值删除 `MDRegUI.ini` 即可。
 - **`DefaultUserName`**：UserName 任务在 Windows 用户名不可用（如纯中文名被 ASCII 过滤为空）时写入的兜底昵称，只保留可打印 ASCII；留空沿用上游 `NewPlayer`。已有 `MultiPlayer/Handle` 的客户端不会被覆盖。
 - **`LogRetentionRuns`**：`0`（默认）= 永久保留全部日志；`N` = 仅保留最近 N 份（启动时与每次执行后清理，只按命名白名单处理 `LogDir` 直系子级中本工具生成的日志，不碰其它文件）。
+- **`WindowSize`**：窗口初始尺寸（`宽x高`，分隔符 `x`/`X`/`×` 均可）。默认 `960x640`；小于布局最小尺寸（`860x520`）时按最小尺寸显示，大于屏幕工作区时自动夹到工作区（不会把窗口开到屏幕外）。仅影响初始尺寸，不记忆玩家调整后的窗口大小。
+- **诊断报告附带的配置警告**：cfg 加载期的告警（未知区/键、非法布尔值、越界数值与路径清单中被跳过的条目）会以「配置加载警告」一节附在诊断报告头部（**始终附带**，不需要开启 `DiagReportIncludeConfig`）——这些告警此前只显示在主界面日志，玩家发报告时容易丢失。告警文本只含键名与错误值，不含本机路径。
 - **诊断报告附带的配置指纹**：导出诊断报告会在头部追加构建变体（`standard` / `embedded` / `embedded-only`）、配置来源（`external` / `embedded` / `built-in`）与配置文本 SHA256，便于作者远程判断用户究竟跑的是哪一版 exe、配置是否被改过（不含敏感内容）。
 - **`DiagReportIncludeConfig`**：设为 `true` 后，导出的诊断报告末尾追加一节「生效配置快照」——按 cfg 分区列出全部键的**实际生效值**（解析后的强类型值，不贴 cfg 原文/注释；含任务裁剪结果与各任务默认勾选状态）。用途：玩家发来报告即可核对到底跑的是哪套配置（例如内嵌默认还是外部 cfg 改过哪几项）。默认 `false`，因为快照含本机路径（`GameDir` / `BackupDir` 等），分发者开启后应提示玩家分享前自行确认。
 - **`ObsoleteFiles`**：`RemoveObsoleteFiles` 任务的删除清单（相对游戏目录，逗号分隔）。默认 `wsock32.dll`（上游行为）；mod 有其它遗留旧文件（如旧版客户端残留）可在此追加；显式留空 = 清单为空、任务不删除任何文件。仅接受游戏目录内的相对路径：绝对路径、盘符、含 `..` 越界的条目在解析时告警并跳过，执行时还会再按解析后的真实路径做一次目录包含校验（纵深防御），绝不会删到游戏目录之外。
