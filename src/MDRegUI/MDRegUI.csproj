@@ -14,6 +14,10 @@
     <LangVersion>7.3</LangVersion>
     <ApplicationIcon>Icons\icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- A/B 编译版本分类开关（仅由下方配置条件覆盖，一般不用手改）：
+         A 版（Release / Debug）  = 内嵌默认 cfg（EmbedCfg=true）
+         B 版（ReleaseExternal）  = 无内嵌，运行期必须存在外部 MDRegUI.cfg（EmbedCfg=false） -->
+    <EmbedCfg Condition=" '$(EmbedCfg)' == '' ">true</EmbedCfg>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DebugSymbols>true</DebugSymbols>
@@ -32,6 +36,17 @@
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
+  <!-- B 版（必须外部 cfg）：不嵌入默认配置，NO_EMBED_CFG 让 AppConfig 在外部缺失时
+       直接报致命错误拒绝启动（而非回退内置默认值）。 -->
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'ReleaseExternal|AnyCPU' ">
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\ReleaseExternal\</OutputPath>
+    <DefineConstants>TRACE;NO_EMBED_CFG</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+    <EmbedCfg>false</EmbedCfg>
+  </PropertyGroup>
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Xaml" />
@@ -46,10 +61,11 @@
     <None Include="MDRegUI.cfg">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <!-- 嵌入默认配置（方案 A'）：外部 MDRegUI.cfg 缺失时作为只读默认值。
+    <!-- 嵌入默认配置（A 版）：外部 MDRegUI.cfg 缺失时作为只读默认值。
          LogicalName 固定清单资源名，与 AppConfig.EmbeddedCfgName 一致；
-         同时保留上面的 None 项，外部 cfg 仍随构建输出，用户可编辑覆盖。 -->
-    <EmbeddedResource Include="MDRegUI.cfg">
+         同时保留上面的 None 项，外部 cfg 仍随构建输出，用户可编辑覆盖。
+         条件 EmbedCfg：ReleaseExternal（B 版）为 false，exe 内不含该资源。 -->
+    <EmbeddedResource Include="MDRegUI.cfg" Condition=" '$(EmbedCfg)' == 'true' ">
       <LogicalName>MDRegUI.cfg</LogicalName>
     </EmbeddedResource>
     <Resource Include="Icons\icon.ico" />

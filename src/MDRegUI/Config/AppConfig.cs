@@ -16,6 +16,21 @@ namespace MDRegUI.Config
     {
         /// <summary>exe 内嵌默认配置的清单资源名（csproj 以 LogicalName 固定，跨工程样式稳定）。</summary>
         public const string EmbeddedCfgName = "MDRegUI.cfg";
+
+        /// <summary>
+        /// 本编译版本是否携带内嵌默认配置：A 版（Release / Debug）为 true；
+        /// B 版（ReleaseExternal，csproj 定义 NO_EMBED_CFG）为 false，此时外部 MDRegUI.cfg 必须存在。
+        /// </summary>
+        public static readonly bool HasEmbeddedDefault =
+#if NO_EMBED_CFG
+            false;
+#else
+            true;
+#endif
+
+        /// <summary>加载期致命错误：非空表示不得继续启动（目前仅 B 版缺少外部 cfg 时产生）。</summary>
+        public string FatalError { get; private set; }
+
         public static AppConfig Current { get; private set; }
 
         public List<string> Warnings { get; private set; }
@@ -130,6 +145,14 @@ namespace MDRegUI.Config
             }
             else
             {
+#if NO_EMBED_CFG
+                // B 版（ReleaseExternal）：exe 内不含默认配置，外部 MDRegUI.cfg 必须存在。
+                // 缺失即致命——拒绝继续启动（App.OnStartup 弹窗并退出，退出码 2），
+                // 不得回退内置字段默认值静默运行：那样用户编辑的外部 cfg 没被加载也无从察觉。
+                cfg.FatalError = "MDRegUI.cfg is required beside the executable; this build has no embedded default.";
+                Current = cfg;
+                return;
+#else
                 Stream embedded = null;
                 try
                 {
@@ -157,6 +180,7 @@ namespace MDRegUI.Config
                 {
                     if (embedded != null) { embedded.Dispose(); }
                 }
+#endif
             }
 
             IniDocument ini;

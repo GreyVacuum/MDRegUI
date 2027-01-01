@@ -180,6 +180,19 @@ MDRegUI.cfg 存在 → 逐键解析（现状行为完全不变）；外部缺失
 不写盘。编码探测逻辑抽取为 `IniDocument.ReadBytes` 复用，`ReadFile` 语义
 不变。审查矩阵 **70/70 PASS**。
 
+### 编译版本分类：A（内嵌）/ B（必须外部）（2027-01-01）
+
+解决方案新增配置 `ReleaseExternal`，与 `Release` 构成两类发行编译版本：
+
+| 配置 | 类别 | 行为 |
+|---|---|---|
+| `Release`（及 `Debug`） | **A 版 · 内嵌** | exe 内嵌默认 cfg；外部优先，缺失回退内嵌只读默认值 |
+| `ReleaseExternal` | **B 版 · 必须外部** | exe 不含内嵌 cfg（编译常量 `NO_EMBED_CFG`）；外部 MDRegUI.cfg 缺失即拒绝启动（弹窗提示；`/silent` 下写 `Logs\MDRegUI-config-required.log` 并以退出码 2 退出） |
+
+机制：`csproj` 以 `EmbedCfg` 属性控制 `<EmbeddedResource>` 是否参与编译；B 版额外定义
+`NO_EMBED_CFG`，`AppConfig` 在外部缺失时置 `FatalError`（不回退内置字段默认值），
+`App.OnStartup` 拦截并终止。新增四语文案 2 键。审查矩阵 **71/71 PASS**。
+
 ## 许可证声明
 
 本程序为自由软件：你可以根据自由软件基金会发布的 GNU 通用公共许可证条款（许可证第 3 版，或你选择的任何更新版本）重新分发和 / 或修改它。本程序的发布出于实用目的，但**不作任何担保**；亦不暗含对适销性或特定用途适用性的担保。详情请参阅 GNU 通用公共许可证。

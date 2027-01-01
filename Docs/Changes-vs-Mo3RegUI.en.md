@@ -204,6 +204,21 @@ and never written to disk. The encoding-detection logic was extracted into
 `IniDocument.ReadBytes` for reuse; `ReadFile` semantics unchanged. Audit matrix
 now **70/70 PASS**.
 
+### Build variants: A (embedded) / B (external required) (2027-01-01)
+
+The solution gains a `ReleaseExternal` configuration next to `Release`, giving two
+distribution build variants:
+
+| Configuration | Variant | Behavior |
+|---|---|---|
+| `Release` (and `Debug`) | **A - embedded** | Default cfg embedded in the exe; external cfg wins, missing external falls back to the embedded read-only defaults |
+| `ReleaseExternal` | **B - external required** | No embedded cfg (`NO_EMBED_CFG` define); missing external MDRegUI.cfg refuses to start (message box; under `/silent` writes `Logs\MDRegUI-config-required.log` and exits with code 2) |
+
+Mechanism: `csproj` gates the `<EmbeddedResource>` item with the `EmbedCfg` property;
+variant B also defines `NO_EMBED_CFG`, `AppConfig` sets `FatalError` when the external
+file is missing (never silently falls back to field defaults), and `App.OnStartup`
+blocks startup. Two strings added in all four languages. Audit matrix **71/71 PASS**.
+
 ## License Notice
 
 This program is free software: you can redistribute it and/or modify it under the

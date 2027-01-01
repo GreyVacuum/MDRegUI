@@ -139,6 +139,8 @@ namespace MDRegUI.Localization
             { "ConfigWarnHeader", "Configuration check ({0} warning(s))" },
             { "CfgWarnItem", "⚠ {0}" },
             { "SingleInstance", "MDRegUI is already running." },
+            { "ConfigRequiredTitle", "MDRegUI.cfg required" },
+            { "ConfigRequiredMsg", "This build has no embedded default configuration. MDRegUI.cfg is required next to the executable; place it at {0} and run again." },
 
             // ---- TaskManager ----
             { "TaskManager_FailedTitle", "Execution failed" },
@@ -394,6 +396,8 @@ namespace MDRegUI.Localization
             { "ConfigWarnHeader", "配置检查（{0} 条警告）" },
             { "CfgWarnItem", "⚠ {0}" },
             { "SingleInstance", "MDRegUI 已经在运行中。" },
+            { "ConfigRequiredTitle", "缺少 MDRegUI.cfg" },
+            { "ConfigRequiredMsg", "此编译版本不含内嵌默认配置，必须提供外部 MDRegUI.cfg。请将其放置于 {0} 后重新运行。" },
 
             { "TaskManager_FailedTitle", "执行失败" },
             { "TaskManager_ExecutionFailed", "执行失败：{0}" },
@@ -645,6 +649,8 @@ namespace MDRegUI.Localization
             { "ConfigWarnHeader", "設定檢查（{0} 條警告）" },
             { "CfgWarnItem", "⚠ {0}" },
             { "SingleInstance", "MDRegUI 已在執行中。" },
+            { "ConfigRequiredTitle", "缺少 MDRegUI.cfg" },
+            { "ConfigRequiredMsg", "此編譯版本不含內嵌預設設定，必須提供外部 MDRegUI.cfg。請將其放置於 {0} 後重新執行。" },
 
             { "TaskManager_FailedTitle", "執行失敗" },
             { "TaskManager_ExecutionFailed", "執行失敗：{0}" },
@@ -895,6 +901,8 @@ namespace MDRegUI.Localization
             { "ConfigWarnHeader", "Проверка конфигурации (предупреждений: {0})" },
             { "CfgWarnItem", "⚠ {0}" },
             { "SingleInstance", "MDRegUI уже запущен." },
+            { "ConfigRequiredTitle", "Требуется MDRegUI.cfg" },
+            { "ConfigRequiredMsg", "Эта сборка не содержит встроенной конфигурации по умолчанию. Файл MDRegUI.cfg обязателен рядом с исполняемым файлом: поместите его в {0} и запустите снова." },
             { "TaskManager_FailedTitle", "Ошибка выполнения" },
             { "TaskManager_ExecutionFailed", "Выполнение завершилось ошибкой: {0}" },
             { "TaskManager_ExecutionComplete", "Выполнение завершено." },

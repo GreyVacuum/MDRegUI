@@ -68,10 +68,36 @@ namespace MDRegUI
                 Strings.SetLanguageAuto(AppConfig.Current.Language);
             }
 
+            bool silent = ContainsSilent(e.Args);
+
+            // B 版（ReleaseExternal，无内嵌默认配置）缺少外部 MDRegUI.cfg 时拒绝启动：
+            // 交互模式弹窗提示；静默模式不弹窗、写日志后退出。退出码 2 便于安装脚本区分。
+            if (!string.IsNullOrEmpty(AppConfig.Current.FatalError))
+            {
+                if (!silent)
+                {
+                    MessageBox.Show(
+                        Strings.F("ConfigRequiredMsg", Path.Combine(basePath, AppConfig.EmbeddedCfgName)),
+                        Strings.T("ConfigRequiredTitle"), MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                else
+                {
+                    try
+                    {
+                        string logsDir = Path.Combine(basePath, "Logs");
+                        Directory.CreateDirectory(logsDir);
+                        File.WriteAllText(Path.Combine(logsDir, "MDRegUI-config-required.log"),
+                            AppConfig.Current.FatalError + " (base: " + basePath + ")\r\n");
+                    }
+                    catch (Exception) { }
+                }
+                Shutdown(2);
+                return;
+            }
+
             // 自保护：启动时对本程序自身 exe 做感染检测（与 InfectedExeCheck 同一套结构特征）。
             // 被感染的本程序一旦运行即成为文件感染型病毒的传播源，必须拒绝启动；
             // 静默模式不弹窗，写检查报告到 Logs\ 后直接退出。
-            bool silent = ContainsSilent(e.Args);
             if (DetectSelfInfection(basePath, silent))
             {
                 Shutdown();
