@@ -40,7 +40,7 @@ MDRegUI 面向 RA2/YR mod 整合包与玩家，一键完成游戏注册表写入
 
 - 用 Visual Studio 2019/2022 打开 `MDRegUI.sln`，目标 **.NET Framework 4.0 / AnyCPU**。
 - **零 NuGet 依赖**（本地化字符串表与 INI 解析器均为内嵌实现）。
-- 编译版本分类：`Release` = **A 版**（内嵌默认 cfg）；`ReleaseExternal` = **B 版**（无内嵌 cfg，外部 `MDRegUI.cfg` 必须随 exe 分发，缺失时拒绝启动）。
+- 编译版本分类：`Release`（及 `Debug`）= **标准版**（不内嵌，外部 `MDRegUI.cfg` 必须随 exe 分发，缺失时拒绝启动）；`ReleaseEmbed` = **内嵌版**（特殊，exe 内嵌默认 cfg，缺失外部 cfg 时回退只读默认值）。
 - 注意：新版 VS2022 默认不再附带 .NET Framework 4.0 目标包，若报 `MSB3644`，需先安装 **.NET Framework 4.0 Targeting Pack**（或通过 NuGet 安装 `Microsoft.NETFramework.ReferenceAssemblies.net40`），之后即可编译。
 
 ## 配置

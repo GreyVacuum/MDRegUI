@@ -70,7 +70,7 @@ namespace MDRegUI
 
             bool silent = ContainsSilent(e.Args);
 
-            // B 版（ReleaseExternal，无内嵌默认配置）缺少外部 MDRegUI.cfg 时拒绝启动：
+            // 标准版（无内嵌默认配置）缺少外部 MDRegUI.cfg 时拒绝启动：
             // 交互模式弹窗提示；静默模式不弹窗、写日志后退出。退出码 2 便于安装脚本区分。
             if (!string.IsNullOrEmpty(AppConfig.Current.FatalError))
             {

@@ -18,8 +18,8 @@ namespace MDRegUI.Config
         public const string EmbeddedCfgName = "MDRegUI.cfg";
 
         /// <summary>
-        /// 本编译版本是否携带内嵌默认配置：A 版（Release / Debug）为 true；
-        /// B 版（ReleaseExternal，csproj 定义 NO_EMBED_CFG）为 false，此时外部 MDRegUI.cfg 必须存在。
+        /// 本编译版本是否携带内嵌默认配置（内嵌属特殊版）：标准版（Release / Debug）为 false，
+        /// 此时外部 MDRegUI.cfg 必须存在（NO_EMBED_CFG）；仅内嵌版（ReleaseEmbed）为 true。
         /// </summary>
         public static readonly bool HasEmbeddedDefault =
 #if NO_EMBED_CFG
@@ -146,7 +146,7 @@ namespace MDRegUI.Config
             else
             {
 #if NO_EMBED_CFG
-                // B 版（ReleaseExternal）：exe 内不含默认配置，外部 MDRegUI.cfg 必须存在。
+                // 标准版（Release / Debug，exe 内不含默认配置）：外部 MDRegUI.cfg 必须存在。
                 // 缺失即致命——拒绝继续启动（App.OnStartup 弹窗并退出，退出码 2），
                 // 不得回退内置字段默认值静默运行：那样用户编辑的外部 cfg 没被加载也无从察觉。
                 cfg.FatalError = "MDRegUI.cfg is required beside the executable; this build has no embedded default.";
